@@ -1,349 +1,261 @@
-//! Contains structs and methods related to generating feedback strings
-//! for providing help for the user to generate stronger passwords.
+//! Verbal feedback to help choose better passwords.
+//!
+//! The warnings and suggestions are keys, the same as the translation keys of zxcvbn-ts. They
+//! display as English, [`Translations`](crate::translations::Translations) gives them in other
+//! languages.
 
-use itertools::Itertools;
-
-use crate::matching::patterns::*;
-use crate::matching::Match;
-use crate::{frequency_lists::DictionaryType, scoring::Score};
 use std::fmt;
 
-/// A warning explains what's wrong with the password.
-#[derive(Debug, Copy, Clone, PartialEq)]
+use crate::matchers;
+use crate::matching::{Match, MatchPattern};
+use crate::scoring::Score;
+use crate::translations::Translations;
+
+/// A warning about the password
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "ser", derive(serde::Deserialize, serde::Serialize))]
-#[allow(missing_docs)]
+#[cfg_attr(feature = "ser", serde(rename_all = "camelCase"))]
+#[non_exhaustive]
 pub enum Warning {
-    StraightRowsOfKeysAreEasyToGuess,
-    ShortKeyboardPatternsAreEasyToGuess,
-    RepeatsLikeAaaAreEasyToGuess,
-    RepeatsLikeAbcAbcAreOnlySlightlyHarderToGuess,
-    ThisIsATop10Password,
-    ThisIsATop100Password,
-    ThisIsACommonPassword,
-    ThisIsSimilarToACommonlyUsedPassword,
-    SequencesLikeAbcAreEasyToGuess,
-    RecentYearsAreEasyToGuess,
-    AWordByItselfIsEasyToGuess,
-    DatesAreOftenEasyToGuess,
-    NamesAndSurnamesByThemselvesAreEasyToGuess,
-    CommonNamesAndSurnamesAreEasyToGuess,
+    /// Straight rows of keys on your keyboard are easy to guess.
+    StraightRow,
+    /// Short keyboard patterns are easy to guess.
+    KeyPattern,
+    /// Repeated characters like "aaa" are easy to guess.
+    SimpleRepeat,
+    /// Repeated character patterns like "abcabcabc" are easy to guess.
+    ExtendedRepeat,
+    /// Common character sequences like "abc" are easy to guess.
+    Sequences,
+    /// Recent years are easy to guess.
+    RecentYears,
+    /// Dates are easy to guess.
+    Dates,
+    /// This is a heavily used password.
+    TopTen,
+    /// This is a frequently used password.
+    TopHundred,
+    /// This is a commonly used password.
+    Common,
+    /// This is similar to a commonly used password.
+    SimilarToCommon,
+    /// Single words are easy to guess.
+    WordByItself,
+    /// Single names or surnames are easy to guess.
+    NamesByThemselves,
+    /// Common names and surnames are easy to guess.
+    CommonNames,
+    /// There should not be any personal or page related data.
+    UserInputs,
+    /// Your password was exposed by a data breach on the Internet.
+    Pwned,
+}
+
+impl Warning {
+    /// Every warning
+    pub const ALL: [Warning; 16] = [
+        Warning::StraightRow,
+        Warning::KeyPattern,
+        Warning::SimpleRepeat,
+        Warning::ExtendedRepeat,
+        Warning::Sequences,
+        Warning::RecentYears,
+        Warning::Dates,
+        Warning::TopTen,
+        Warning::TopHundred,
+        Warning::Common,
+        Warning::SimilarToCommon,
+        Warning::WordByItself,
+        Warning::NamesByThemselves,
+        Warning::CommonNames,
+        Warning::UserInputs,
+        Warning::Pwned,
+    ];
+
+    /// The translation key of zxcvbn-ts, e.g. "straightRow"
+    pub fn key(self) -> &'static str {
+        match self {
+            Warning::StraightRow => "straightRow",
+            Warning::KeyPattern => "keyPattern",
+            Warning::SimpleRepeat => "simpleRepeat",
+            Warning::ExtendedRepeat => "extendedRepeat",
+            Warning::Sequences => "sequences",
+            Warning::RecentYears => "recentYears",
+            Warning::Dates => "dates",
+            Warning::TopTen => "topTen",
+            Warning::TopHundred => "topHundred",
+            Warning::Common => "common",
+            Warning::SimilarToCommon => "similarToCommon",
+            Warning::WordByItself => "wordByItself",
+            Warning::NamesByThemselves => "namesByThemselves",
+            Warning::CommonNames => "commonNames",
+            Warning::UserInputs => "userInputs",
+            Warning::Pwned => "pwned",
+        }
+    }
 }
 
 impl fmt::Display for Warning {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        match self {
-            Warning::StraightRowsOfKeysAreEasyToGuess => {
-                write!(f, "Straight rows of keys are easy to guess.")
-            }
-            Warning::ShortKeyboardPatternsAreEasyToGuess => {
-                write!(f, "Short keyboard patterns are easy to guess.")
-            }
-            Warning::RepeatsLikeAaaAreEasyToGuess => {
-                write!(f, "Repeats like \"aaa\" are easy to guess.")
-            }
-            Warning::RepeatsLikeAbcAbcAreOnlySlightlyHarderToGuess => write!(
-                f,
-                "Repeats like \"abcabcabc\" are only slightly harder to guess than \"abc\"."
-            ),
-            Warning::ThisIsATop10Password => write!(f, "This is a top-10 common password."),
-            Warning::ThisIsATop100Password => write!(f, "This is a top-100 common password."),
-            Warning::ThisIsACommonPassword => write!(f, "This is a very common password."),
-            Warning::ThisIsSimilarToACommonlyUsedPassword => {
-                write!(f, "This is similar to a commonly used password.")
-            }
-            Warning::SequencesLikeAbcAreEasyToGuess => {
-                write!(f, "Sequences like abc or 6543 are easy to guess.")
-            }
-            Warning::RecentYearsAreEasyToGuess => write!(f, "Recent years are easy to guess."),
-            Warning::AWordByItselfIsEasyToGuess => write!(f, "A word by itself is easy to guess."),
-            Warning::DatesAreOftenEasyToGuess => write!(f, "Dates are often easy to guess."),
-            Warning::NamesAndSurnamesByThemselvesAreEasyToGuess => {
-                write!(f, "Names and surnames by themselves are easy to guess.")
-            }
-            Warning::CommonNamesAndSurnamesAreEasyToGuess => {
-                write!(f, "Common names and surnames are easy to guess.")
-            }
-        }
+        f.write_str(Translations::english().warning(*self))
     }
 }
 
-/// A suggestion helps to choose a better password.
-#[derive(Debug, Copy, Clone, PartialEq)]
+/// A suggestion to make the password stronger
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "ser", derive(serde::Deserialize, serde::Serialize))]
-#[allow(missing_docs)]
+#[cfg_attr(feature = "ser", serde(rename_all = "camelCase"))]
+#[non_exhaustive]
 pub enum Suggestion {
-    UseAFewWordsAvoidCommonPhrases,
-    NoNeedForSymbolsDigitsOrUppercaseLetters,
-    AddAnotherWordOrTwo,
-    CapitalizationDoesntHelpVeryMuch,
-    AllUppercaseIsAlmostAsEasyToGuessAsAllLowercase,
-    ReversedWordsArentMuchHarderToGuess,
-    PredictableSubstitutionsDontHelpVeryMuch,
-    UseALongerKeyboardPatternWithMoreTurns,
-    AvoidRepeatedWordsAndCharacters,
-    AvoidSequences,
-    AvoidRecentYears,
-    AvoidYearsThatAreAssociatedWithYou,
-    AvoidDatesAndYearsThatAreAssociatedWithYou,
+    /// Avoid predictable letter substitutions like '@' for 'a'.
+    L33t,
+    /// Avoid reversed spellings of common words.
+    ReverseWords,
+    /// Capitalize some, but not all letters.
+    AllUppercase,
+    /// Capitalize more than the first letter.
+    Capitalization,
+    /// Avoid dates and years that are associated with you.
+    Dates,
+    /// Avoid recent years.
+    RecentYears,
+    /// Avoid years that are associated with you.
+    AssociatedYears,
+    /// Avoid common character sequences.
+    Sequences,
+    /// Avoid repeated words and characters.
+    Repeated,
+    /// Use longer keyboard patterns and change typing direction multiple times.
+    LongerKeyboardPattern,
+    /// Add more words that are less common.
+    AnotherWord,
+    /// Use multiple words, but avoid common phrases.
+    UseWords,
+    /// You can create strong passwords without using symbols, numbers, or uppercase letters.
+    NoNeed,
+    /// If you use this password elsewhere, you should change it.
+    Pwned,
+}
+
+impl Suggestion {
+    /// Every suggestion
+    pub const ALL: [Suggestion; 14] = [
+        Suggestion::L33t,
+        Suggestion::ReverseWords,
+        Suggestion::AllUppercase,
+        Suggestion::Capitalization,
+        Suggestion::Dates,
+        Suggestion::RecentYears,
+        Suggestion::AssociatedYears,
+        Suggestion::Sequences,
+        Suggestion::Repeated,
+        Suggestion::LongerKeyboardPattern,
+        Suggestion::AnotherWord,
+        Suggestion::UseWords,
+        Suggestion::NoNeed,
+        Suggestion::Pwned,
+    ];
+
+    /// The translation key of zxcvbn-ts, e.g. "l33t"
+    pub fn key(self) -> &'static str {
+        match self {
+            Suggestion::L33t => "l33t",
+            Suggestion::ReverseWords => "reverseWords",
+            Suggestion::AllUppercase => "allUppercase",
+            Suggestion::Capitalization => "capitalization",
+            Suggestion::Dates => "dates",
+            Suggestion::RecentYears => "recentYears",
+            Suggestion::AssociatedYears => "associatedYears",
+            Suggestion::Sequences => "sequences",
+            Suggestion::Repeated => "repeated",
+            Suggestion::LongerKeyboardPattern => "longerKeyboardPattern",
+            Suggestion::AnotherWord => "anotherWord",
+            Suggestion::UseWords => "useWords",
+            Suggestion::NoNeed => "noNeed",
+            Suggestion::Pwned => "pwned",
+        }
+    }
 }
 
 impl fmt::Display for Suggestion {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        match self {
-            Suggestion::UseAFewWordsAvoidCommonPhrases => {
-                write!(f, "Use a few words, avoid common phrases.")
-            }
-            Suggestion::NoNeedForSymbolsDigitsOrUppercaseLetters => {
-                write!(f, "No need for symbols, digits, or uppercase letters.")
-            }
-            Suggestion::AddAnotherWordOrTwo => {
-                write!(f, "Add another word or two. Uncommon words are better.")
-            }
-            Suggestion::CapitalizationDoesntHelpVeryMuch => {
-                write!(f, "Capitalization doesn't help very much.")
-            }
-            Suggestion::AllUppercaseIsAlmostAsEasyToGuessAsAllLowercase => write!(
-                f,
-                "All-uppercase is almost as easy to guess as all-lowercase."
-            ),
-            Suggestion::ReversedWordsArentMuchHarderToGuess => {
-                write!(f, "Reversed words aren't much harder to guess.")
-            }
-            Suggestion::PredictableSubstitutionsDontHelpVeryMuch => write!(
-                f,
-                "Predictable substitutions like '@' instead of 'a' don't help very much."
-            ),
-            Suggestion::UseALongerKeyboardPatternWithMoreTurns => {
-                write!(f, "Use a longer keyboard pattern with more turns.")
-            }
-            Suggestion::AvoidRepeatedWordsAndCharacters => {
-                write!(f, "Avoid repeated words and characters.")
-            }
-            Suggestion::AvoidSequences => write!(f, "Avoid sequences."),
-            Suggestion::AvoidRecentYears => write!(f, "Avoid recent years."),
-            Suggestion::AvoidYearsThatAreAssociatedWithYou => {
-                write!(f, "Avoid years that are associated with you.")
-            }
-            Suggestion::AvoidDatesAndYearsThatAreAssociatedWithYou => {
-                write!(f, "Avoid dates and years that are associated with you.")
-            }
-        }
+        f.write_str(Translations::english().suggestion(*self))
     }
 }
 
 /// Verbal feedback to help choose better passwords
-#[derive(Debug, PartialEq, Clone, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "ser", derive(serde::Deserialize, serde::Serialize))]
 pub struct Feedback {
-    /// Explains what's wrong, e.g. "This is a top-10 common password". Not always set.
     warning: Option<Warning>,
-    /// A possibly-empty list of suggestions to help choose a less guessable password.
-    /// E.g. "Add another word or two".
     suggestions: Vec<Suggestion>,
 }
 
 impl Feedback {
+    pub(crate) fn new(warning: Option<Warning>, suggestions: Vec<Suggestion>) -> Feedback {
+        Feedback {
+            warning,
+            suggestions,
+        }
+    }
+
     /// Explains what's wrong, e.g. "This is a top-10 common password". Not always set.
     pub fn warning(&self) -> Option<Warning> {
         self.warning
     }
 
     /// A possibly-empty list of suggestions to help choose a less guessable password.
-    /// E.g. "Add another word or two".
     pub fn suggestions(&self) -> &[Suggestion] {
         &self.suggestions
     }
 }
 
 impl fmt::Display for Feedback {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         if let Some(warning) = self.warning {
-            write!(f, "{} ", warning)?;
+            writeln!(f, "{warning}")?;
         }
-        write!(f, "{}", self.suggestions.iter().join(" "))?;
-
+        for suggestion in &self.suggestions {
+            writeln!(f, "{suggestion}")?;
+        }
         Ok(())
     }
 }
 
-pub(crate) fn get_feedback(score: Score, sequence: &[Match]) -> Option<Feedback> {
+/// The feedback for a password with `score` whose best match sequence is `sequence`
+pub(crate) fn get_feedback(score: Score, sequence: &[Match]) -> Feedback {
     if sequence.is_empty() {
-        // default feedback
-        return Some(Feedback {
-            warning: None,
-            suggestions: vec![
-                Suggestion::UseAFewWordsAvoidCommonPhrases,
-                Suggestion::NoNeedForSymbolsDigitsOrUppercaseLetters,
-            ],
-        });
+        return Feedback::new(None, vec![Suggestion::UseWords, Suggestion::NoNeed]);
     }
-    if score >= Score::Three {
-        return None;
-    }
-
-    let longest_match = sequence
-        .iter()
-        .max_by_key(|x| x.token.chars().count())
-        .unwrap();
-    let mut feedback = get_match_feedback(longest_match, sequence.len() == 1);
-    let extra_feedback = Suggestion::AddAnotherWordOrTwo;
-
-    feedback.suggestions.insert(0, extra_feedback);
-    Some(feedback)
-}
-
-fn get_match_feedback(cur_match: &Match, is_sole_match: bool) -> Feedback {
-    match cur_match.pattern {
-        MatchPattern::Dictionary(ref pattern) => {
-            get_dictionary_match_feedback(cur_match, pattern, is_sole_match)
-        }
-        MatchPattern::Spatial(ref pattern) => Feedback {
-            warning: Some(if pattern.turns == 1 {
-                Warning::StraightRowsOfKeysAreEasyToGuess
-            } else {
-                Warning::ShortKeyboardPatternsAreEasyToGuess
-            }),
-            suggestions: vec![Suggestion::UseALongerKeyboardPatternWithMoreTurns],
-        },
-        MatchPattern::Repeat(ref pattern) => Feedback {
-            warning: Some(if pattern.base_token.chars().count() == 1 {
-                Warning::RepeatsLikeAaaAreEasyToGuess
-            } else {
-                Warning::RepeatsLikeAbcAbcAreOnlySlightlyHarderToGuess
-            }),
-            suggestions: vec![Suggestion::AvoidRepeatedWordsAndCharacters],
-        },
-        MatchPattern::Sequence(_) => Feedback {
-            warning: Some(Warning::SequencesLikeAbcAreEasyToGuess),
-            suggestions: vec![Suggestion::AvoidSequences],
-        },
-        MatchPattern::Regex(ref pattern) => {
-            if pattern.regex_name == "recent_year" {
-                Feedback {
-                    warning: Some(Warning::RecentYearsAreEasyToGuess),
-                    suggestions: vec![
-                        Suggestion::AvoidRecentYears,
-                        Suggestion::AvoidYearsThatAreAssociatedWithYou,
-                    ],
-                }
-            } else {
-                Feedback::default()
-            }
-        }
-        MatchPattern::Date(_) => Feedback {
-            warning: Some(Warning::DatesAreOftenEasyToGuess),
-            suggestions: vec![Suggestion::AvoidDatesAndYearsThatAreAssociatedWithYou],
-        },
-        _ => Feedback {
-            warning: None,
-            suggestions: vec![],
-        },
-    }
-}
-
-fn get_dictionary_match_feedback(
-    cur_match: &Match,
-    pattern: &DictionaryPattern,
-    is_sole_match: bool,
-) -> Feedback {
-    let warning: Option<Warning> = match pattern.dictionary_name {
-        DictionaryType::Passwords => Some(if is_sole_match && !pattern.l33t && !pattern.reversed {
-            let rank = pattern.rank;
-            if rank <= 10 {
-                Warning::ThisIsATop10Password
-            } else if rank <= 100 {
-                Warning::ThisIsATop100Password
-            } else {
-                Warning::ThisIsACommonPassword
-            }
-        } else {
-            Warning::ThisIsSimilarToACommonlyUsedPassword
-        }),
-        DictionaryType::English => {
-            if is_sole_match {
-                Some(Warning::AWordByItselfIsEasyToGuess)
-            } else {
-                None
-            }
-        }
-        DictionaryType::Surnames | DictionaryType::FemaleNames | DictionaryType::MaleNames => {
-            Some(if is_sole_match {
-                Warning::NamesAndSurnamesByThemselvesAreEasyToGuess
-            } else {
-                Warning::CommonNamesAndSurnamesAreEasyToGuess
-            })
-        }
-        _ => None,
-    };
-
-    let mut suggestions: Vec<Suggestion> = Vec::new();
-    let word = &cur_match.token;
-    if word.is_empty() {
+    if score > Score::Two {
         return Feedback::default();
     }
-
-    if word.chars().next().unwrap().is_uppercase() {
-        suggestions.push(Suggestion::CapitalizationDoesntHelpVeryMuch);
-    } else if word.chars().all(char::is_uppercase) {
-        suggestions.push(Suggestion::AllUppercaseIsAlmostAsEasyToGuessAsAllLowercase);
+    // the first of the longest matches
+    let mut longest = &sequence[0];
+    for m in &sequence[1..] {
+        if m.char_count() > longest.char_count() {
+            longest = m;
+        }
     }
-
-    if pattern.reversed && word.chars().count() >= 4 {
-        suggestions.push(Suggestion::ReversedWordsArentMuchHarderToGuess);
-    }
-    if pattern.l33t {
-        suggestions.push(Suggestion::PredictableSubstitutionsDontHelpVeryMuch);
-    }
-
-    Feedback {
-        warning,
-        suggestions,
+    match match_feedback(longest, sequence.len() == 1) {
+        Some(mut feedback) => {
+            feedback.suggestions.insert(0, Suggestion::AnotherWord);
+            feedback
+        }
+        None => Feedback::new(None, vec![Suggestion::AnotherWord]),
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test;
-
-    #[cfg_attr(not(target_arch = "wasm32"), test)]
-    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test)]
-    fn test_top_password_feedback() {
-        use crate::zxcvbn;
-
-        let password = "password";
-        let entropy = zxcvbn(password, &[]);
-        assert_eq!(
-            entropy.feedback.unwrap().warning,
-            Some(Warning::ThisIsATop10Password)
-        );
-
-        let password = "test";
-        let entropy = zxcvbn(password, &[]);
-        assert_eq!(
-            entropy.feedback.unwrap().warning,
-            Some(Warning::ThisIsATop100Password)
-        );
-
-        let password = "p4ssw0rd";
-        let entropy = zxcvbn(password, &[]);
-        assert_eq!(
-            entropy.feedback.unwrap().warning,
-            Some(Warning::ThisIsSimilarToACommonlyUsedPassword)
-        );
-    }
-
-    #[test]
-    fn test_feedback_display() {
-        let feedback = Feedback {
-            warning: Some(Warning::ThisIsATop10Password),
-            suggestions: vec![Suggestion::UseAFewWordsAvoidCommonPhrases],
-        };
-        assert_eq!(
-            format!("{}", feedback),
-            "This is a top-10 common password. Use a few words, avoid common phrases."
-        );
+fn match_feedback(m: &Match, is_sole_match: bool) -> Option<Feedback> {
+    match &m.pattern {
+        MatchPattern::Dictionary(pattern) => {
+            Some(matchers::dictionary::feedback(m, pattern, is_sole_match))
+        }
+        MatchPattern::Spatial(pattern) => Some(matchers::spatial::feedback(pattern)),
+        MatchPattern::Repeat(pattern) => Some(matchers::repeat::feedback(pattern)),
+        MatchPattern::Sequence(_) => Some(matchers::sequence::feedback()),
+        MatchPattern::Regex(pattern) => Some(matchers::regex::feedback(pattern)),
+        MatchPattern::Date(_) => Some(matchers::date::feedback()),
+        MatchPattern::Separator | MatchPattern::BruteForce | MatchPattern::WordSequence(_) => None,
     }
 }

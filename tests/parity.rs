@@ -1,87 +1,102 @@
 //! Checks the results against the zxcvbn-ts fixtures, see parity/README.md.
 //!
-//! Every case of a fixture is checked and every mismatch is reported, with a few
-//! examples of each kind, before the test fails.
+//! Every case of a fixture is checked and every mismatch is reported, with a few examples of
+//! each kind, before the test fails. Set PARITY_EXAMPLES to see more examples, and
+//! PARITY_CONFIG to check one option set.
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
+use zxcvbn_tsrs::options::{AttackTimes, TimeEstimationValues};
+use zxcvbn_tsrs::translations::Translations;
+use zxcvbn_tsrs::{languages, Options, Zxcvbn};
 
-mod adapter {
-    //! The only part that uses the API of the crate.
-    use zxcvbn_tsrs::matching::patterns::MatchPattern;
-    use zxcvbn_tsrs::zxcvbn;
-
-    pub struct Outcome {
-        pub guesses_log10: f64,
-        pub score: u8,
-        /// (i, j, pattern) of each match of the sequence
-        pub sequence: Vec<(usize, usize, String)>,
-    }
-
-    pub fn supports(config: &str) -> bool {
-        config == "default"
-    }
-
-    pub fn check(_config: &str, password: &str, user_inputs: &[&str]) -> Outcome {
-        let entropy = zxcvbn(password, user_inputs);
-        Outcome {
-            guesses_log10: entropy.guesses_log10(),
-            score: entropy.score() as u8,
-            sequence: entropy
-                .sequence()
-                .iter()
-                .map(|m| {
-                    let pattern = match m.pattern {
-                        MatchPattern::Dictionary(_) => "dictionary",
-                        MatchPattern::Spatial(_) => "spatial",
-                        MatchPattern::Repeat(_) => "repeat",
-                        MatchPattern::Sequence(_) => "sequence",
-                        MatchPattern::Regex(_) => "regex",
-                        MatchPattern::Date(_) => "date",
-                        MatchPattern::BruteForce => "bruteforce",
-                    };
-                    (m.i, m.j, pattern.to_string())
-                })
-                .collect(),
-        }
-    }
+fn fixtures_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("parity/fixtures")
 }
 
-const EXAMPLES_PER_KIND: usize = 5;
+fn reference_year() -> i32 {
+    let meta: Value =
+        serde_json::from_str(&fs::read_to_string(fixtures_dir().join("meta.json")).unwrap())
+            .unwrap();
+    meta["referenceYear"].as_i64().unwrap() as i32
+}
+
+/// The options of each fixture, the same as in parity/generate-fixtures.ts
+fn options(config: &str) -> Options {
+    let english = Options::english().reference_year(reference_year());
+    match config {
+        "default" => english,
+        "levenshtein" => english.use_levenshtein_distance(true),
+        "custom" => {
+            let graphs = languages::common::adjacency_graphs();
+            let graph = |name: &str| graphs.iter().find(|(n, _)| n == name).unwrap().1.clone();
+            english
+                .with_dictionary("userInputs", ["acme", "widgets", "brian"])
+                .without_graphs()
+                .with_graph("qwerty", graph("qwerty"))
+                .with_graph("keypad", graph("keypad"))
+                .with_l33t_table([
+                    ("a", vec!["4", "@"]),
+                    ("e", vec!["3"]),
+                    ("o", vec!["0", "()"]),
+                    ("s", vec!["$", "5", "z"]),
+                    ("u", vec!["|_|", "v"]),
+                ])
+                .use_levenshtein_distance(true)
+                .levenshtein_threshold(1)
+                .l33t_max_substitutions(8)
+                .max_length(24)
+                .time_estimation_values(TimeEstimationValues {
+                    scoring: [1e4, 1e7, 1e9, 1e11],
+                    attack_time: AttackTimes {
+                        online_throttling_x_per_hour: 200.0,
+                        online_no_throttling_x_per_second: 50.0,
+                        offline_slow_hashing_x_per_second: 1e5,
+                        offline_fast_hashing_x_per_second: 1e11,
+                    },
+                })
+        }
+        "empty" => Options::new().reference_year(reference_year()),
+        other => panic!("unknown config {other}"),
+    }
+}
 
 #[derive(Default)]
 struct Report {
     cases: usize,
-    mismatches: BTreeMap<&'static str, Vec<String>>,
+    mismatches: BTreeMap<String, Vec<String>>,
 }
 
 impl Report {
-    fn add(&mut self, kind: &'static str, example: String) {
-        self.mismatches.entry(kind).or_default().push(example);
+    fn add(&mut self, kind: impl Into<String>, example: String) {
+        self.mismatches
+            .entry(kind.into())
+            .or_default()
+            .push(example);
     }
 
     fn print(&self, config: &str) {
+        let examples: usize = std::env::var("PARITY_EXAMPLES")
+            .ok()
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(5);
         println!("== {config}: {} cases", self.cases);
-        for (kind, examples) in &self.mismatches {
-            println!("  {kind}: {} mismatches", examples.len());
-            for example in examples.iter().take(EXAMPLES_PER_KIND) {
+        for (kind, list) in &self.mismatches {
+            println!("  {kind}: {} mismatches", list.len());
+            for example in list.iter().take(examples) {
                 println!("    {example}");
             }
         }
     }
 }
 
-fn fixtures_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("parity/fixtures")
-}
-
-fn number(value: &Value) -> f64 {
+fn number(value: &Value) -> Option<f64> {
     match value {
-        Value::Number(n) => n.as_f64().unwrap(),
-        Value::String(s) if s == "Infinity" => f64::INFINITY,
-        other => panic!("not a number: {other}"),
+        Value::Number(n) => n.as_f64(),
+        Value::String(s) if s == "Infinity" => Some(f64::INFINITY),
+        _ => None,
     }
 }
 
@@ -89,53 +104,206 @@ fn close(expected: f64, actual: f64) -> bool {
     expected == actual || (expected - actual).abs() <= 1e-9 * expected.abs().max(1.0)
 }
 
+/// Equal JSON values, numbers within a relative 1e-9
+fn same(expected: &Value, actual: &Value) -> bool {
+    match (number(expected), number(actual)) {
+        (Some(e), Some(a)) => return close(e, a),
+        (Some(_), None) | (None, Some(_)) => return false,
+        _ => {}
+    }
+    match (expected, actual) {
+        (Value::Array(e), Value::Array(a)) => {
+            e.len() == a.len() && e.iter().zip(a).all(|(e, a)| same(e, a))
+        }
+        (Value::Object(e), Value::Object(a)) => e
+            .iter()
+            .all(|(key, e)| same(e, a.get(key).unwrap_or(&Value::Null))),
+        _ => expected == actual,
+    }
+}
+
+/// The fields of a match that differ, the fields zxcvbn-ts doesn't have are left out
+fn match_differences(expected: &Value, actual: &Map<String, Value>) -> Vec<String> {
+    let mut differences = Vec::new();
+    for (key, value) in expected.as_object().unwrap() {
+        let actual_value = actual.get(key).unwrap_or(&Value::Null);
+        if !same(value, actual_value) {
+            differences.push(format!("{key}: {value} != {actual_value}"));
+        }
+    }
+    differences
+}
+
+fn short(m: &Value) -> String {
+    format!(
+        "{}[{}..{}]{}",
+        m["pattern"].as_str().unwrap_or("?"),
+        m["i"],
+        m["j"],
+        m["token"]
+    )
+}
+
+fn compare_matches(
+    report: &mut Report,
+    kind: &str,
+    password: &str,
+    expected: &[Value],
+    actual: &[Value],
+) {
+    if expected.len() != actual.len() {
+        let e: Vec<String> = expected.iter().map(short).collect();
+        let a: Vec<String> = actual.iter().map(short).collect();
+        report.add(
+            format!("{kind} (shape)"),
+            format!("{password:?}: expected {e:?}, got {a:?}"),
+        );
+        return;
+    }
+    for (index, (e, a)) in expected.iter().zip(actual).enumerate() {
+        if e["pattern"] != a["pattern"] || e["i"] != a["i"] || e["j"] != a["j"] {
+            report.add(
+                format!("{kind} (shape)"),
+                format!(
+                    "{password:?} #{index}: expected {}, got {}",
+                    short(e),
+                    short(a)
+                ),
+            );
+            return;
+        }
+        let differences = match_differences(e, a.as_object().unwrap());
+        if !differences.is_empty() {
+            let pattern = e["pattern"].as_str().unwrap_or("?");
+            report.add(
+                format!("{kind} ({pattern} fields)"),
+                format!(
+                    "{password:?} #{index} {}: {}",
+                    short(e),
+                    differences.join(", ")
+                ),
+            );
+            return;
+        }
+    }
+}
+
+fn check_case(report: &mut Report, zxcvbn: &Zxcvbn, case: &Value) {
+    let password = case["password"].as_str().unwrap();
+    let user_inputs: Vec<&str> = case["userInputs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    let entropy = zxcvbn.check(password, &user_inputs);
+    report.cases += 1;
+
+    let expected_log10 = number(&case["guessesLog10"]).unwrap();
+    if !close(expected_log10, entropy.guesses_log10()) {
+        report.add(
+            "guessesLog10",
+            format!(
+                "{password:?}: expected {expected_log10}, got {}",
+                entropy.guesses_log10()
+            ),
+        );
+    }
+    let expected_score = case["score"].as_u64().unwrap();
+    if expected_score != u8::from(entropy.score()) as u64 {
+        report.add(
+            "score",
+            format!(
+                "{password:?}: expected {expected_score}, got {}",
+                entropy.score()
+            ),
+        );
+    }
+    if case["checkedPassword"].as_str().unwrap() != entropy.password() {
+        report.add(
+            "checkedPassword",
+            format!("{password:?}: {:?}", entropy.password()),
+        );
+    }
+
+    let keys = Translations::keys();
+    let feedback = entropy.feedback();
+    let actual_feedback = serde_json::json!({
+        "warning": feedback.warning().map(|w| keys.warning(w)),
+        "suggestions": feedback.suggestions().iter().map(|s| keys.suggestion(*s)).collect::<Vec<_>>(),
+    });
+    if !same(&case["feedback"], &actual_feedback) {
+        report.add(
+            "feedback",
+            format!(
+                "{password:?}: expected {}, got {actual_feedback}",
+                case["feedback"]
+            ),
+        );
+    }
+
+    let crack_times = entropy.crack_times();
+    let times = [
+        (
+            "onlineThrottlingXPerHour",
+            crack_times.online_throttling_x_per_hour(),
+        ),
+        (
+            "onlineNoThrottlingXPerSecond",
+            crack_times.online_no_throttling_x_per_second(),
+        ),
+        (
+            "offlineSlowHashingXPerSecond",
+            crack_times.offline_slow_hashing_x_per_second(),
+        ),
+        (
+            "offlineFastHashingXPerSecond",
+            crack_times.offline_fast_hashing_x_per_second(),
+        ),
+    ];
+    for (name, time) in times {
+        let actual = serde_json::json!({
+            "base": time.base(),
+            "seconds": time.seconds(),
+            "display": time.display_with(keys),
+        });
+        if !same(&case["crackTimes"][name], &actual) {
+            report.add(
+                "crackTimes",
+                format!(
+                    "{password:?} {name}: expected {}, got {actual}",
+                    case["crackTimes"][name]
+                ),
+            );
+        }
+    }
+
+    let to_values = |matches: &[zxcvbn_tsrs::Match]| -> Vec<Value> {
+        matches
+            .iter()
+            .map(|m| serde_json::to_value(m).unwrap())
+            .collect()
+    };
+    let expected_sequence = case["sequence"].as_array().unwrap();
+    compare_matches(
+        report,
+        "sequence",
+        password,
+        expected_sequence,
+        &to_values(entropy.sequence()),
+    );
+    if let Some(expected_matches) = case.get("matches").and_then(Value::as_array) {
+        let actual = to_values(&zxcvbn.omnimatch(password, &user_inputs));
+        compare_matches(report, "matches", password, expected_matches, &actual);
+    }
+}
+
 fn check_config(config: &str) -> Report {
+    let zxcvbn = Zxcvbn::new(options(config));
     let text = fs::read_to_string(fixtures_dir().join(format!("{config}.jsonl"))).unwrap();
     let mut report = Report::default();
     for line in text.lines() {
-        let case: Value = serde_json::from_str(line).unwrap();
-        let password = case["password"].as_str().unwrap();
-        let user_inputs: Vec<&str> = case["userInputs"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|v| v.as_str().unwrap())
-            .collect();
-        let outcome = adapter::check(config, password, &user_inputs);
-        report.cases += 1;
-
-        let expected_log10 = number(&case["guessesLog10"]);
-        if !close(expected_log10, outcome.guesses_log10) {
-            report.add(
-                "guessesLog10",
-                format!("{password:?}: expected {expected_log10}, got {}", outcome.guesses_log10),
-            );
-        }
-        let expected_score = case["score"].as_u64().unwrap() as u8;
-        if expected_score != outcome.score {
-            report.add(
-                "score",
-                format!("{password:?}: expected {expected_score}, got {}", outcome.score),
-            );
-        }
-        let expected_sequence: Vec<(usize, usize, String)> = case["sequence"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|m| {
-                (
-                    m["i"].as_u64().unwrap() as usize,
-                    m["j"].as_u64().unwrap() as usize,
-                    m["pattern"].as_str().unwrap().to_string(),
-                )
-            })
-            .collect();
-        if expected_sequence != outcome.sequence {
-            report.add(
-                "sequence",
-                format!("{password:?}: expected {expected_sequence:?}, got {:?}", outcome.sequence),
-            );
-        }
+        check_case(&mut report, &zxcvbn, &serde_json::from_str(line).unwrap());
     }
     report
 }
@@ -143,17 +311,18 @@ fn check_config(config: &str) -> Report {
 #[test]
 #[ignore = "the port does not reach parity yet, run with --ignored to see the report"]
 fn parity_with_zxcvbn_ts() {
-    let configs = ["default", "levenshtein", "custom", "empty"];
+    let only = std::env::var("PARITY_CONFIG").ok();
     let mut failed = false;
-    for config in configs {
-        if !adapter::supports(config) {
-            println!("== {config}: not supported yet");
-            failed = true;
+    for config in ["default", "levenshtein", "custom", "empty"] {
+        if only.as_deref().is_some_and(|only| only != config) {
             continue;
         }
         let report = check_config(config);
         report.print(config);
         failed |= !report.mismatches.is_empty();
     }
-    assert!(!failed, "results differ from zxcvbn-ts, see the report above");
+    assert!(
+        !failed,
+        "results differ from zxcvbn-ts, see the report above"
+    );
 }

@@ -1,0 +1,6 @@
+tiny
+small
+medium
+large
+huge
+giant

@@ -10,11 +10,8 @@ rust-version = "1.66"
 exclude = ["parity/", "zxcvbn/"]
 
 [dependencies]
-derive_builder = { version = "0.20", optional = true }
 fancy-regex = "0.20"
-itertools = "0.15"
 lazy_static = "1.5"
-regex = "1"
 time = { version = "0.3" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -28,11 +25,11 @@ features = ["derive"]
 
 [dev-dependencies]
 quickcheck = "1.0.0"
-serde_json = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 criterion = "0.8"
-serde_json = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }
 
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
 criterion = { version = "0.8", default-features = false }
@@ -40,13 +37,16 @@ getrandom = { version = "0.4", features = ["wasm_js"] }
 wasm-bindgen-test = "0.3"
 
 [features]
-default = ["builder"]
+default = []
 ser = ["serde"]
-builder = ["derive_builder"]
 custom_wasm_env = []
 
 [profile.test]
 opt-level = 2
+
+[[test]]
+name = "parity"
+required-features = ["ser"]
 
 [[bench]]
 name = "zxcvbn"

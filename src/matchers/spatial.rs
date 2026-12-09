@@ -1,0 +1,169 @@
+//! Keyboard patterns: keys next to each other, e.g. "qwerty" or "zaq1".
+
+use std::collections::HashMap;
+
+use crate::checker::{Context, Zxcvbn};
+use crate::feedback::{Feedback, Suggestion, Warning};
+use crate::matching::patterns::SpatialPattern;
+use crate::matching::{Match, MatchPattern, Password};
+use crate::options::AdjacencyGraph;
+use crate::scoring::utils::n_ck;
+
+/// A keyboard layout prepared for matching
+#[derive(Debug)]
+pub(crate) struct Graph {
+    name: String,
+    // the neighbours of each key, in the order of the directions. None where there's no key.
+    keys: HashMap<char, Vec<Option<Vec<char>>>>,
+    // keypads have no shift key
+    is_keypad: bool,
+    starting_positions: f64,
+    average_degree: f64,
+}
+
+impl Graph {
+    pub fn new(name: &str, graph: &AdjacencyGraph) -> Graph {
+        let keys: HashMap<char, Vec<Option<Vec<char>>>> = graph
+            .iter()
+            .map(|(key, adjacents)| {
+                let adjacents = adjacents
+                    .iter()
+                    // an empty neighbour is no neighbour, like in JavaScript
+                    .map(|a| {
+                        a.as_ref()
+                            .filter(|a| !a.is_empty())
+                            .map(|a| a.chars().collect())
+                    })
+                    .collect();
+                (*key, adjacents)
+            })
+            .collect();
+        let degrees: usize = keys.values().map(|a| a.iter().flatten().count()).sum();
+        Graph {
+            name: name.to_string(),
+            is_keypad: name.contains("keypad"),
+            starting_positions: keys.len() as f64,
+            average_degree: degrees as f64 / keys.len() as f64,
+            keys,
+        }
+    }
+
+    fn adjacents(&self, key: char) -> &[Option<Vec<char>>] {
+        self.keys.get(&key).map_or(&[], Vec::as_slice)
+    }
+}
+
+/// The characters typed with shift on a qwerty keyboard
+fn is_shifted(c: char) -> bool {
+    "~!@#$%^&*()_+QWERTYUIOP{}|ASDFGHJKL:\"ZXCVBNM<>?".contains(c)
+}
+
+pub(crate) fn matches(password: &Password, context: &Context) -> Vec<Match> {
+    let mut matches = Vec::new();
+    for graph in &context.zxcvbn.graphs {
+        matches.extend(graph_matches(password, graph));
+    }
+    matches
+}
+
+fn graph_matches(password: &Password, graph: &Graph) -> Vec<Match> {
+    let chars = &password.chars;
+    let length = chars.len();
+    let mut matches = Vec::new();
+    let mut i = 0;
+    while i + 1 < length {
+        let mut j = i + 1;
+        let mut last_direction = None;
+        let mut turns = 0;
+        // the first character is shifted
+        let mut shifted_count = usize::from(!graph.is_keypad && is_shifted(chars[i]));
+        let mut previous_adjacents = graph.adjacents(chars[i]);
+        loop {
+            let mut found = false;
+            // grow the pattern by one character if j isn't past the end
+            if j < length {
+                let current = chars[j];
+                for (direction, adjacent) in previous_adjacents.iter().enumerate() {
+                    let Some(adjacent) = adjacent else { continue };
+                    if let Some(index) = adjacent.iter().position(|&c| c == current) {
+                        found = true;
+                        // index 1 in the adjacency means the key is shifted, 0 unshifted:
+                        // 'q' is adjacent to '2@', '@' is shifted, '2' isn't
+                        if index == 1 {
+                            shifted_count += 1;
+                        }
+                        // every pattern starts with a turn
+                        if last_direction != Some(direction) {
+                            turns += 1;
+                            last_direction = Some(direction);
+                        }
+                        break;
+                    }
+                }
+            }
+            if found {
+                previous_adjacents = graph.adjacents(chars[j]);
+                j += 1;
+            } else {
+                // don't consider length 1 or 2 chains
+                if j - i > 2 {
+                    let pattern = SpatialPattern {
+                        graph: graph.name.clone(),
+                        turns,
+                        shifted_count,
+                    };
+                    matches.push(Match::new(
+                        password,
+                        i,
+                        j - 1,
+                        MatchPattern::Spatial(pattern),
+                    ));
+                }
+                // start a new search for the rest of the password
+                i = j;
+                break;
+            }
+        }
+    }
+    matches
+}
+
+pub(crate) fn guesses(zxcvbn: &Zxcvbn, token: &str, pattern: &SpatialPattern) -> f64 {
+    let Some(graph) = zxcvbn.graphs.iter().find(|g| g.name == pattern.graph) else {
+        return 0.0;
+    };
+    let length = token.chars().count();
+    // the possible patterns with `length` or fewer keys and `turns` or fewer turns
+    let mut guesses = 0.0;
+    for i in 2..=length {
+        let possible_turns = pattern.turns.min(i - 1);
+        for j in 1..=possible_turns {
+            guesses +=
+                n_ck(i - 1, j - 1) * graph.starting_positions * graph.average_degree.powf(j as f64);
+        }
+    }
+    // extra guesses for shifted keys, like the l33t substitutions of dictionary matches
+    let shifted = pattern.shifted_count;
+    if shifted > 0 {
+        let unshifted = length.saturating_sub(shifted);
+        if unshifted == 0 {
+            guesses *= 2.0;
+        } else {
+            let mut variations = 0.0;
+            for i in 1..=shifted.min(unshifted) {
+                variations += n_ck(shifted + unshifted, i);
+            }
+            guesses *= variations;
+        }
+    }
+    guesses.round()
+}
+
+pub(crate) fn feedback(pattern: &SpatialPattern) -> Feedback {
+    let warning = if pattern.turns == 1 {
+        Warning::StraightRow
+    } else {
+        Warning::KeyPattern
+    };
+    Feedback::new(Some(warning), vec![Suggestion::LongerKeyboardPattern])
+}

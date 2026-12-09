@@ -1,141 +1,169 @@
-use crate::frequency_lists::DictionaryType;
-use crate::matching::Match;
-use std::collections::HashMap;
+//! The patterns a match can be, with the details each matcher found.
 
-/// Pattern type used to detect a match
+/// The pattern of a match and the details of what was matched
 #[derive(Debug, Clone, PartialEq, Default)]
 #[cfg_attr(feature = "ser", derive(serde::Deserialize, serde::Serialize))]
-#[cfg_attr(feature = "ser", serde(tag = "pattern"))]
-#[cfg_attr(feature = "ser", serde(rename_all = "lowercase"))]
+#[cfg_attr(feature = "ser", serde(tag = "pattern", rename_all = "camelCase"))]
+#[non_exhaustive]
 pub enum MatchPattern {
-    /// A match based on a word in a dictionary
+    /// A word of a dictionary, maybe reversed or with l33t substitutions
     Dictionary(DictionaryPattern),
-    /// A match based on keys being close to one another on the keyboard
+    /// Keys next to each other on a keyboard
     Spatial(SpatialPattern),
-    /// A match based on repeating patterns
+    /// A repeated string, e.g. "abcabc"
     Repeat(RepeatPattern),
-    /// A match based on sequences of characters, e.g. "abcd"
+    /// Characters with the same distance between them, e.g. "abcd" or "9753"
     Sequence(SequencePattern),
-    /// A match based on one of the regex patterns used in zxcvbn.
+    /// One of the regular expressions, e.g. a recent year
     Regex(RegexPattern),
-    /// A match based on date patterns
+    /// A date, e.g. "1.1.1991"
     Date(DatePattern),
-    /// A match based on bruteforce attempting to guess a password
+    /// A separator character used several times, e.g. the "-" of "one-two-three"
+    Separator,
+    /// Words of the same word list, e.g. "oneTwoThree"
+    WordSequence(WordSequencePattern),
+    /// Characters no other pattern explains
     #[default]
+    #[cfg_attr(feature = "ser", serde(rename = "bruteforce"))]
     BruteForce,
 }
 
 impl MatchPattern {
-    #[cfg(test)]
-    pub(crate) fn variant(&self) -> &str {
-        match *self {
+    /// The name of the pattern, as zxcvbn-ts calls it
+    pub fn name(&self) -> &'static str {
+        match self {
             MatchPattern::Dictionary(_) => "dictionary",
             MatchPattern::Spatial(_) => "spatial",
             MatchPattern::Repeat(_) => "repeat",
             MatchPattern::Sequence(_) => "sequence",
             MatchPattern::Regex(_) => "regex",
             MatchPattern::Date(_) => "date",
+            MatchPattern::Separator => "separator",
+            MatchPattern::WordSequence(_) => "wordSequence",
             MatchPattern::BruteForce => "bruteforce",
         }
     }
 }
 
-/// A match based on a word in a dictionary
-#[derive(Debug, Clone, PartialEq, Default)]
-#[cfg_attr(feature = "builder", derive(Builder))]
-#[cfg_attr(feature = "builder", builder(default))]
+/// A l33t substitution: `substitution` was used for `letter`, e.g. "4" for "a"
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 #[cfg_attr(feature = "ser", derive(serde::Deserialize, serde::Serialize))]
-pub struct DictionaryPattern {
-    /// Word that has been found in a dictionary.
-    pub matched_word: String,
-    /// Rank of the the word found in a dictionary.
-    pub rank: usize,
-    /// Name of the dictionary in which a word has been found.
-    pub dictionary_name: DictionaryType,
-    /// Whether a reversed word has been found in a dictionary.
-    pub reversed: bool,
-    /// Whether a l33t-substituted word has been found in a dictionary.
-    pub l33t: bool,
-    /// Substitutions used for the match.
-    pub sub: Option<HashMap<char, char>>,
-    /// String for displaying the substitutions used for the match.
-    pub sub_display: Option<String>,
-    /// Number of variations of the matched dictionary word.
-    pub uppercase_variations: u64,
-    /// Number of variations of the matched dictionary word.
-    pub l33t_variations: u64,
-    /// Estimated number of tries for guessing the dictionary word.
-    pub base_guesses: u64,
+pub struct L33tSubstitution {
+    /// The letter of the dictionary word
+    pub letter: String,
+    /// What the password has instead of it
+    pub substitution: String,
 }
 
-/// A match based on keys being close to one another on the keyboard
+/// A word of a dictionary
 #[derive(Debug, Clone, PartialEq, Default)]
-#[cfg_attr(feature = "builder", derive(Builder))]
-#[cfg_attr(feature = "builder", builder(default))]
 #[cfg_attr(feature = "ser", derive(serde::Deserialize, serde::Serialize))]
+#[cfg_attr(feature = "ser", serde(rename_all = "camelCase"))]
+pub struct DictionaryPattern {
+    /// The word of the dictionary
+    pub matched_word: String,
+    /// The rank of the word in the dictionary, from 1 for the most common word
+    pub rank: usize,
+    /// The name of the dictionary, e.g. "passwords-common" or "userInputs"
+    pub dictionary_name: String,
+    /// The word is reversed in the password
+    pub reversed: bool,
+    /// The word is in the password with l33t substitutions
+    pub l33t: bool,
+    /// The l33t substitutions, each once
+    pub subs: Vec<L33tSubstitution>,
+    /// The l33t substitutions for display, e.g. "4 -> a, 3 -> e"
+    pub sub_display: Option<String>,
+    /// The guesses for the word itself, its rank
+    pub base_guesses: f64,
+    /// How many ways the word can be capitalized like it is
+    pub uppercase_variations: f64,
+    /// How many ways the word can have l33t substitutions like it has
+    pub l33t_variations: f64,
+    /// With the Levenshtein option: how many edits the password is from the word
+    pub levenshtein_distance: Option<usize>,
+    /// With the Levenshtein option: the word the password is close to
+    pub levenshtein_distance_entry: Option<String>,
+}
+
+/// Keys next to each other on a keyboard
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "ser", derive(serde::Deserialize, serde::Serialize))]
+#[cfg_attr(feature = "ser", serde(rename_all = "camelCase"))]
 pub struct SpatialPattern {
-    /// Name of the graph for which a spatial match has been found.
+    /// The name of the keyboard layout, e.g. "qwerty"
     pub graph: String,
-    /// Number of turns in the matched spatial pattern.
+    /// How many times the direction changes
     pub turns: usize,
-    /// Number of shifts in the matched spatial pattern.
+    /// How many keys are typed with shift
     pub shifted_count: usize,
 }
 
-/// A match based on repeating patterns
+/// A repeated string
 #[derive(Debug, Clone, PartialEq, Default)]
-#[cfg_attr(feature = "builder", derive(Builder))]
-#[cfg_attr(feature = "builder", builder(default))]
 #[cfg_attr(feature = "ser", derive(serde::Deserialize, serde::Serialize))]
+#[cfg_attr(feature = "ser", serde(rename_all = "camelCase"))]
 pub struct RepeatPattern {
-    /// Base token that repeats in the matched pattern.
+    /// The string that is repeated
     pub base_token: String,
-    /// Matches for the repeating token.
-    pub base_matches: Vec<Match>,
-    /// Estimated number of tries for guessing the repeating token.
-    pub base_guesses: u64,
-    /// Number of repetitions in the matched pattern.
+    /// The guesses for the repeated string
+    pub base_guesses: f64,
+    /// How many times it is repeated
     pub repeat_count: usize,
 }
 
-/// A match based on sequences of characters, e.g. "abcd"
-#[derive(Debug, Clone, PartialEq, Default)]
-#[cfg_attr(feature = "builder", derive(Builder))]
-#[cfg_attr(feature = "builder", builder(default))]
+/// Characters with the same distance between them
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "ser", derive(serde::Deserialize, serde::Serialize))]
+#[cfg_attr(feature = "ser", serde(rename_all = "camelCase"))]
 pub struct SequencePattern {
-    /// Name of the sequence that was matched.
+    /// "lower", "upper", "digits" or "unicode"
     pub sequence_name: String,
-    /// Size of the sequence that was matched.
-    pub sequence_space: u8,
-    /// Whether the matched sequence is ascending.
+    /// The size of the alphabet of the sequence
+    pub sequence_space: u32,
+    /// The characters go up, e.g. "abc" and not "cba"
     pub ascending: bool,
 }
 
-/// A match based on one of the regex patterns used in zxcvbn.
-#[derive(Debug, Clone, PartialEq, Default)]
-#[cfg_attr(feature = "builder", derive(Builder))]
-#[cfg_attr(feature = "builder", builder(default))]
+/// One of the regular expressions
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "ser", derive(serde::Deserialize, serde::Serialize))]
+#[cfg_attr(feature = "ser", serde(rename_all = "camelCase"))]
 pub struct RegexPattern {
-    /// Name of the regular expression that was matched.
+    /// The name of the regular expression, e.g. "recentYear"
     pub regex_name: String,
-    /// Matches of the regular expression.
+    /// The match and its capture groups
     pub regex_match: Vec<String>,
 }
 
-/// A match based on date patterns
-#[derive(Debug, Clone, PartialEq, Default)]
-#[cfg_attr(feature = "builder", derive(Builder))]
-#[cfg_attr(feature = "builder", builder(default))]
+/// A date
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "ser", derive(serde::Deserialize, serde::Serialize))]
+#[cfg_attr(feature = "ser", serde(rename_all = "camelCase"))]
 pub struct DatePattern {
-    /// Separator of a date that was matched.
+    /// The character between the numbers, empty for none
     pub separator: String,
-    /// Year that was matched.
+    /// The year
     pub year: i32,
-    /// Month that was matched.
-    pub month: i8,
-    /// Day that was matched.
-    pub day: i8,
+    /// The month
+    pub month: u8,
+    /// The day
+    pub day: u8,
+}
+
+/// Words of the same word list
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "ser", derive(serde::Deserialize, serde::Serialize))]
+#[cfg_attr(feature = "ser", serde(rename_all = "camelCase"))]
+pub struct WordSequencePattern {
+    /// The words, as in the word list
+    pub words: Vec<String>,
+    /// How many words there are
+    pub word_count: usize,
+    /// The word list most of the words are from
+    pub dictionary_name: String,
+    /// The words come in the order of the list
+    pub ascending: bool,
+    /// The text between each pair of words: separators, an uppercase letter or nothing
+    pub separators: Vec<String>,
 }
