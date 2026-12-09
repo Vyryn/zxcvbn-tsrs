@@ -2,3 +2,7 @@ target
 Cargo.lock
 .idea
 *.bk
+
+# zxcvbn-ts reference checkout, used to generate the parity fixtures
+/zxcvbn/
+node_modules/

@@ -1,7 +1,8 @@
-# zxcvbn
+# zxcvbn-tsrs
 
-[![Version](https://img.shields.io/crates/v/zxcvbn.svg)](https://crates.io/crates/zxcvbn)
-[![License](https://img.shields.io/crates/l/zxcvbn.svg)](https://github.com/shssoichiro/zxcvbn-rs/blob/master/LICENSE)
+A Rust port of [zxcvbn-ts](https://github.com/zxcvbn-ts/zxcvbn), the maintained TypeScript rewrite of
+Dropbox's zxcvbn. It started as a fork of [zxcvbn-rs](https://github.com/shssoichiro/zxcvbn-rs) and
+aims for the same results as zxcvbn-ts.
 
 ## Overview
 
@@ -19,7 +20,7 @@ Consider using zxcvbn as an algorithmic alternative to password composition poli
 
 ```toml
 [dependencies]
-zxcvbn = "2"
+zxcvbn-tsrs = "0.1"
 ```
 
 zxcvbn has a "ser" feature flag you can enable if you require serialization/deserialization support via `serde`.
@@ -33,7 +34,7 @@ It should also work on the latest beta and nightly, assuming there are no compil
 
 ## Usage
 
-Full API documentation can be found [here](https://docs.rs/zxcvbn/*/zxcvbn/).
+Full API documentation can be found [here](https://docs.rs/zxcvbn-tsrs/*/zxcvbn_tsrs/).
 
 `zxcvbn` exposes one function called `zxcvbn` which can be called to calculate a score (0-4) for a password as well as other relevant information.
 `zxcvbn` may also take an array of user inputs (e.g. username, email address, city, state) to provide warnings for passwords containing such information.
@@ -41,9 +42,8 @@ Full API documentation can be found [here](https://docs.rs/zxcvbn/*/zxcvbn/).
 Usage example:
 
 ```rust
-extern crate zxcvbn;
 
-use zxcvbn::zxcvbn;
+use zxcvbn_tsrs::zxcvbn;
 
 fn main() {
     let estimate = zxcvbn("correcthorsebatterystaple", &[]);
@@ -51,7 +51,7 @@ fn main() {
 }
 ```
 
-Other fields available on the returned `Entropy` struct may be viewed in the [full documentation](https://docs.rs/zxcvbn/*/zxcvbn/).
+Other fields available on the returned `Entropy` struct may be viewed in the [full documentation](https://docs.rs/zxcvbn-tsrs/*/zxcvbn_tsrs/).
 
 For very large search spaces, `Entropy::guesses()` saturates at `u64::MAX`.
 Use `Entropy::guesses_log10()` when you need the true order of magnitude.

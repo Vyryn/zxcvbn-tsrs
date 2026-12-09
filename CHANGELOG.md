@@ -1,3 +1,7 @@
+**Unreleased (zxcvbn-tsrs 0.1.0)**
+
+- [Breaking] Renamed the crate to `zxcvbn-tsrs`: a port of zxcvbn-ts, no longer tracking zxcvbn-rs
+
 **Version 3.1.2**
 
 - Bump all dependencies

@@ -1,17 +1,12 @@
 [package]
 authors = ["Josh Holmer <jholmer.in@gmail.com>"]
-description = "An entropy-based password strength estimator, originally for Javascript by Dropbox."
-documentation = "https://docs.rs/zxcvbn"
-homepage = "https://github.com/shssoichiro/zxcvbn-rs"
+description = "A Rust port of zxcvbn-ts, the maintained rewrite of Dropbox's zxcvbn password strength estimator."
+documentation = "https://docs.rs/zxcvbn-tsrs"
 license = "MIT"
-name = "zxcvbn"
-repository = "https://github.com/shssoichiro/zxcvbn-rs"
-version = "3.1.2"
+name = "zxcvbn-tsrs"
+version = "0.1.0"
 edition = "2021"
 rust-version = "1.66"
-
-[badges]
-maintenance = { status = "passively-maintained" }
 
 [dependencies]
 derive_builder = { version = "0.20", optional = true }
