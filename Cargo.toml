@@ -6,7 +6,7 @@ license = "MIT"
 name = "zxcvbn-tsrs"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.74"
+rust-version = "1.88"
 exclude = ["languages/", "parity/", "zxcvbn/"]
 
 [workspace]

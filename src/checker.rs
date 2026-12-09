@@ -92,7 +92,6 @@ impl Zxcvbn {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 /// The first `max_length` UTF-16 code units of the password, like zxcvbn-ts. A character that
 /// doesn't fit whole, e.g. an emoji, is dropped.
 fn truncate(password: &str, max_length: usize) -> String {
@@ -155,7 +154,6 @@ where
 }
 
 #[cfg(all(target_arch = "wasm32", not(feature = "custom_wasm_env")))]
-#[allow(non_upper_case_globals)]
 fn time_scoped<F, R>(f: F) -> (R, Duration)
 where
     F: FnOnce() -> R,
@@ -164,14 +162,15 @@ where
 
     #[wasm_bindgen]
     extern "C" {
-        #[no_mangle]
-        #[used]
-        static performance: web_sys::Performance;
+        // the global performance, of a window or a worker
+        #[wasm_bindgen(thread_local_v2, js_name = performance)]
+        static PERFORMANCE: web_sys::Performance;
     }
 
-    let start_time = performance.now();
+    let now = || PERFORMANCE.with(web_sys::Performance::now);
+    let start_time = now();
     let result = f();
-    let calc_time = Duration::from_secs_f64((performance.now() - start_time) / 1000.0);
+    let calc_time = Duration::from_secs_f64((now() - start_time) / 1000.0);
     (result, calc_time)
 }
 

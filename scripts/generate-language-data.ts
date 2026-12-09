@@ -119,7 +119,7 @@ documentation = "https://docs.rs/${crate}"
 license = "MIT"
 version = "${version}"
 edition = "2021"
-rust-version = "1.74"
+rust-version = "1.88"
 
 [dependencies]
 zxcvbn-tsrs = { path = "../..", version = "${version}" }
