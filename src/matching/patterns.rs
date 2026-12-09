@@ -1,9 +1,11 @@
 //! The patterns a match can be, with the details each matcher found.
 
+use std::collections::BTreeMap;
+
 /// The pattern of a match and the details of what was matched
+///
+/// It is serialized like zxcvbn-ts: the name of the pattern as `pattern`, next to its details.
 #[derive(Debug, Clone, PartialEq, Default)]
-#[cfg_attr(feature = "ser", derive(serde::Deserialize, serde::Serialize))]
-#[cfg_attr(feature = "ser", serde(tag = "pattern", rename_all = "camelCase"))]
 #[non_exhaustive]
 pub enum MatchPattern {
     /// A word of a dictionary, maybe reversed or with l33t substitutions
@@ -24,13 +26,27 @@ pub enum MatchPattern {
     WordSequence(WordSequencePattern),
     /// Characters no other pattern explains
     #[default]
-    #[cfg_attr(feature = "ser", serde(rename = "bruteforce"))]
     BruteForce,
+    /// The match of a custom matcher, see [`custom`](crate::custom)
+    Custom(CustomPattern),
 }
+
+/// The names of the built-in patterns, a custom matcher can't have one of them
+pub(crate) const BUILT_IN_NAMES: [&str; 9] = [
+    "dictionary",
+    "spatial",
+    "repeat",
+    "sequence",
+    "regex",
+    "date",
+    "separator",
+    "wordSequence",
+    "bruteforce",
+];
 
 impl MatchPattern {
     /// The name of the pattern, as zxcvbn-ts calls it
-    pub fn name(&self) -> &'static str {
+    pub fn name(&self) -> &str {
         match self {
             MatchPattern::Dictionary(_) => "dictionary",
             MatchPattern::Spatial(_) => "spatial",
@@ -41,6 +57,7 @@ impl MatchPattern {
             MatchPattern::Separator => "separator",
             MatchPattern::WordSequence(_) => "wordSequence",
             MatchPattern::BruteForce => "bruteforce",
+            MatchPattern::Custom(pattern) => &pattern.name,
         }
     }
 }
@@ -166,4 +183,115 @@ pub struct WordSequencePattern {
     pub ascending: bool,
     /// The text between each pair of words: separators, an uppercase letter or nothing
     pub separators: Vec<String>,
+}
+
+/// The match of a custom matcher
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct CustomPattern {
+    /// The name the matcher was added with
+    pub name: String,
+    /// The details the matcher kept with the match
+    pub data: BTreeMap<String, String>,
+}
+
+#[cfg(feature = "ser")]
+mod serialization {
+    //! A custom pattern has its own name as `pattern`, which a derived tagged enum can't do. The
+    //! built-in patterns go through mirrors of the enum that derive it.
+
+    use super::*;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    #[derive(Serialize)]
+    #[serde(tag = "pattern", rename_all = "camelCase")]
+    enum BuiltInRef<'a> {
+        Dictionary(&'a DictionaryPattern),
+        Spatial(&'a SpatialPattern),
+        Repeat(&'a RepeatPattern),
+        Sequence(&'a SequencePattern),
+        Regex(&'a RegexPattern),
+        Date(&'a DatePattern),
+        Separator,
+        WordSequence(&'a WordSequencePattern),
+        #[serde(rename = "bruteforce")]
+        BruteForce,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(tag = "pattern", rename_all = "camelCase")]
+    enum BuiltIn {
+        Dictionary(DictionaryPattern),
+        Spatial(SpatialPattern),
+        Repeat(RepeatPattern),
+        Sequence(SequencePattern),
+        Regex(RegexPattern),
+        Date(DatePattern),
+        Separator,
+        WordSequence(WordSequencePattern),
+        #[serde(rename = "bruteforce")]
+        BruteForce,
+    }
+
+    #[derive(Serialize, Deserialize)]
+    struct Custom<N, D> {
+        pattern: N,
+        #[serde(flatten)]
+        data: D,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Any {
+        BuiltIn(BuiltIn),
+        Custom(Custom<String, BTreeMap<String, String>>),
+    }
+
+    impl Serialize for MatchPattern {
+        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            match self {
+                MatchPattern::Dictionary(p) => BuiltInRef::Dictionary(p).serialize(serializer),
+                MatchPattern::Spatial(p) => BuiltInRef::Spatial(p).serialize(serializer),
+                MatchPattern::Repeat(p) => BuiltInRef::Repeat(p).serialize(serializer),
+                MatchPattern::Sequence(p) => BuiltInRef::Sequence(p).serialize(serializer),
+                MatchPattern::Regex(p) => BuiltInRef::Regex(p).serialize(serializer),
+                MatchPattern::Date(p) => BuiltInRef::Date(p).serialize(serializer),
+                MatchPattern::Separator => BuiltInRef::Separator.serialize(serializer),
+                MatchPattern::WordSequence(p) => BuiltInRef::WordSequence(p).serialize(serializer),
+                MatchPattern::BruteForce => BuiltInRef::BruteForce.serialize(serializer),
+                MatchPattern::Custom(p) => Custom {
+                    pattern: &p.name,
+                    data: &p.data,
+                }
+                .serialize(serializer),
+            }
+        }
+    }
+
+    impl<'de> Deserialize<'de> for MatchPattern {
+        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            Ok(match Any::deserialize(deserializer)? {
+                Any::BuiltIn(BuiltIn::Dictionary(p)) => MatchPattern::Dictionary(p),
+                Any::BuiltIn(BuiltIn::Spatial(p)) => MatchPattern::Spatial(p),
+                Any::BuiltIn(BuiltIn::Repeat(p)) => MatchPattern::Repeat(p),
+                Any::BuiltIn(BuiltIn::Sequence(p)) => MatchPattern::Sequence(p),
+                Any::BuiltIn(BuiltIn::Regex(p)) => MatchPattern::Regex(p),
+                Any::BuiltIn(BuiltIn::Date(p)) => MatchPattern::Date(p),
+                Any::BuiltIn(BuiltIn::Separator) => MatchPattern::Separator,
+                Any::BuiltIn(BuiltIn::WordSequence(p)) => MatchPattern::WordSequence(p),
+                Any::BuiltIn(BuiltIn::BruteForce) => MatchPattern::BruteForce,
+                Any::Custom(custom) => {
+                    if BUILT_IN_NAMES.contains(&custom.pattern.as_str()) {
+                        return Err(serde::de::Error::custom(format!(
+                            "invalid {} pattern",
+                            custom.pattern
+                        )));
+                    }
+                    MatchPattern::Custom(CustomPattern {
+                        name: custom.pattern,
+                        data: custom.data,
+                    })
+                }
+            })
+        }
+    }
 }

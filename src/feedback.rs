@@ -4,6 +4,7 @@
 //! display as English, [`Translations`](crate::translations::Translations) gives them in other
 //! languages.
 
+use crate::custom::Matchers;
 use std::fmt;
 
 use crate::matchers;
@@ -192,7 +193,8 @@ pub struct Feedback {
 }
 
 impl Feedback {
-    pub(crate) fn new(warning: Option<Warning>, suggestions: Vec<Suggestion>) -> Feedback {
+    /// Feedback with a warning and suggestions, e.g. for a custom matcher
+    pub fn new(warning: Option<Warning>, suggestions: Vec<Suggestion>) -> Feedback {
         Feedback {
             warning,
             suggestions,
@@ -223,7 +225,7 @@ impl fmt::Display for Feedback {
 }
 
 /// The feedback for a password with `score` whose best match sequence is `sequence`
-pub(crate) fn get_feedback(score: Score, sequence: &[Match]) -> Feedback {
+pub(crate) fn get_feedback(matchers: &Matchers, score: Score, sequence: &[Match]) -> Feedback {
     if sequence.is_empty() {
         return Feedback::new(None, vec![Suggestion::UseWords, Suggestion::NoNeed]);
     }
@@ -237,7 +239,7 @@ pub(crate) fn get_feedback(score: Score, sequence: &[Match]) -> Feedback {
             longest = m;
         }
     }
-    match match_feedback(longest, sequence.len() == 1) {
+    match match_feedback(matchers, longest, sequence.len() == 1) {
         Some(mut feedback) => {
             feedback.suggestions.insert(0, Suggestion::AnotherWord);
             feedback
@@ -246,7 +248,7 @@ pub(crate) fn get_feedback(score: Score, sequence: &[Match]) -> Feedback {
     }
 }
 
-fn match_feedback(m: &Match, is_sole_match: bool) -> Option<Feedback> {
+fn match_feedback(matchers: &Matchers, m: &Match, is_sole_match: bool) -> Option<Feedback> {
     match &m.pattern {
         MatchPattern::Dictionary(pattern) => {
             Some(matchers::dictionary::feedback(m, pattern, is_sole_match))
@@ -257,6 +259,9 @@ fn match_feedback(m: &Match, is_sole_match: bool) -> Option<Feedback> {
         MatchPattern::Regex(pattern) => Some(matchers::regex::feedback(pattern)),
         MatchPattern::Date(_) => Some(matchers::date::feedback()),
         MatchPattern::WordSequence(pattern) => Some(matchers::word_sequence::feedback(pattern)),
+        MatchPattern::Custom(pattern) => matchers
+            .get(&pattern.name)
+            .and_then(|matcher| matcher.feedback(m, is_sole_match)),
         MatchPattern::Separator | MatchPattern::BruteForce => None,
     }
 }

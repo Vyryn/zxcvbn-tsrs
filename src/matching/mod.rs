@@ -105,8 +105,39 @@ pub(crate) fn omnimatch(password: &Password, context: &Context) -> Vec<Match> {
     matches.extend(matchers::sequence::matches(password, context));
     matches.extend(matchers::spatial::matches(password, context));
     matches.extend(matchers::separator::matches(password, context));
+    for (name, matcher) in &context.zxcvbn.options.matchers.0 {
+        matches.extend(custom_matches(password, context, name, matcher.as_ref()));
+    }
     // word sequences are made of the matches of the other matchers
     let word_sequences = matchers::word_sequence::matches(password, &matches);
     matches.extend(word_sequences);
     matches
+}
+
+/// The matches of a custom matcher
+fn custom_matches(
+    password: &Password,
+    context: &Context,
+    name: &str,
+    matcher: &dyn crate::custom::Matcher,
+) -> Vec<Match> {
+    let text: String = password.chars.iter().collect();
+    matcher
+        .matches(&text, &context.user_inputs.words)
+        .into_iter()
+        .map(|found| {
+            assert!(
+                found.i <= found.j && found.j < password.len(),
+                "the custom matcher {name} matched {}..={} of a password of {} characters",
+                found.i,
+                found.j,
+                password.len()
+            );
+            let pattern = patterns::CustomPattern {
+                name: name.to_string(),
+                data: found.data,
+            };
+            Match::new(password, found.i, found.j, MatchPattern::Custom(pattern))
+        })
+        .collect()
 }

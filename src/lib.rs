@@ -10,6 +10,7 @@ extern crate lazy_static;
 extern crate quickcheck;
 
 mod checker;
+pub mod custom;
 mod entropy;
 pub mod feedback;
 pub mod languages;

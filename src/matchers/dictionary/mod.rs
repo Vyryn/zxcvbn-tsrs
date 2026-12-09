@@ -94,6 +94,8 @@ fn levenshtein_entries(index: &WordIndex, dictionary: usize) -> Vec<(String, usi
 #[derive(Debug)]
 pub(crate) struct UserInputs {
     pub index: WordIndex,
+    // the inputs lowercased, for custom matchers
+    pub words: Vec<String>,
     // the longest input, in characters
     max_word_size: usize,
 }
@@ -104,6 +106,7 @@ impl UserInputs {
         UserInputs {
             max_word_size: words.iter().map(|w| w.chars().count()).max().unwrap_or(0),
             index: WordIndex::new(&[(USER_INPUTS, words.as_slice())]),
+            words,
         }
     }
 }

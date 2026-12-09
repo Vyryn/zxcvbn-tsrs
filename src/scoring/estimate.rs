@@ -28,6 +28,10 @@ pub(crate) fn bruteforce_guesses(length: usize) -> f64 {
 /// The guesses of the pattern alone. A dictionary match also gets the numbers they are
 /// calculated from.
 fn pattern_guesses(zxcvbn: &Zxcvbn, m: &mut Match) -> f64 {
+    if let MatchPattern::Custom(pattern) = &m.pattern {
+        let matcher = zxcvbn.options.matchers.get(&pattern.name);
+        return matcher.map_or(0.0, |matcher| matcher.guesses(m));
+    }
     let token = &m.token;
     match &mut m.pattern {
         MatchPattern::BruteForce => bruteforce_guesses(m.j + 1 - m.i),
@@ -39,6 +43,7 @@ fn pattern_guesses(zxcvbn: &Zxcvbn, m: &mut Match) -> f64 {
         MatchPattern::Date(pattern) => matchers::date::guesses(zxcvbn, pattern),
         MatchPattern::Separator => matchers::separator::guesses(),
         MatchPattern::WordSequence(pattern) => matchers::word_sequence::guesses(pattern),
+        MatchPattern::Custom(_) => unreachable!(),
     }
 }
 

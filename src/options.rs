@@ -1,5 +1,9 @@
 //! What a [`Zxcvbn`](crate::Zxcvbn) checks passwords against.
 
+use std::sync::Arc;
+
+use crate::custom::{Matcher, Matchers};
+use crate::matching::patterns::BUILT_IN_NAMES;
 use std::collections::HashMap;
 
 /// A keyboard layout: for each key, its neighbours in a fixed order of directions.
@@ -91,6 +95,7 @@ pub fn default_l33t_table() -> Vec<(String, Vec<String>)> {
 /// packages. [`Options::english()`] has the common and English data most uses want.
 #[derive(Debug, Clone)]
 pub struct Options {
+    pub(crate) matchers: Matchers,
     pub(crate) dictionaries: Vec<(String, Vec<String>)>,
     pub(crate) graphs: Vec<(String, AdjacencyGraph)>,
     pub(crate) l33t_table: Vec<(String, Vec<String>)>,
@@ -112,6 +117,7 @@ impl Options {
     /// Options without dictionaries or keyboard layouts
     pub fn new() -> Self {
         Options {
+            matchers: Matchers::default(),
             dictionaries: Vec::new(),
             graphs: Vec::new(),
             l33t_table: default_l33t_table(),
@@ -150,6 +156,32 @@ impl Options {
     {
         for (name, words) in dictionaries {
             self = self.with_dictionary(name, words);
+        }
+        self
+    }
+
+    /// Adds a custom matcher, see [`custom`](crate::custom). Its matches have the pattern
+    /// `name`. A matcher with the same name is replaced and keeps its place, the matchers run
+    /// in the order they were added.
+    ///
+    /// # Panics
+    ///
+    /// If `name` is the name of a built-in pattern, e.g. "dictionary". zxcvbn-ts would replace
+    /// the built-in matcher with it.
+    pub fn with_matcher(
+        mut self,
+        name: impl Into<String>,
+        matcher: impl Matcher + 'static,
+    ) -> Self {
+        let name = name.into();
+        assert!(
+            !BUILT_IN_NAMES.contains(&name.as_str()),
+            "a custom matcher can't be named {name}, that is a built-in pattern"
+        );
+        let matcher: Arc<dyn Matcher> = Arc::new(matcher);
+        match self.matchers.0.iter_mut().find(|(n, _)| *n == name) {
+            Some(entry) => entry.1 = matcher,
+            None => self.matchers.0.push((name, matcher)),
         }
         self
     }

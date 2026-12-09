@@ -80,7 +80,7 @@ impl Zxcvbn {
         let values = &self.options.time_estimation_values;
         let score = guesses_to_score(result.guesses, values);
         Entropy {
-            feedback: feedback::get_feedback(score, &result.sequence),
+            feedback: feedback::get_feedback(&self.options.matchers, score, &result.sequence),
             password: checked,
             guesses: result.guesses,
             guesses_log10: result.guesses_log10,
