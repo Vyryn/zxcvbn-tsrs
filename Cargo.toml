@@ -10,7 +10,9 @@ rust-version = "1.88"
 exclude = ["languages/", "parity/", "zxcvbn/"]
 
 [workspace]
-members = ["languages/*"]
+members = ["languages/*", "parity"]
+# the parity test runs with the tests of the crate
+default-members = [".", "parity"]
 
 [dependencies]
 fancy-regex = "0.20"
@@ -46,10 +48,6 @@ custom_wasm_env = []
 
 [profile.test]
 opt-level = 2
-
-[[test]]
-name = "parity"
-required-features = ["ser"]
 
 [[bench]]
 name = "zxcvbn"

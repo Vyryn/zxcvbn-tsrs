@@ -1,0 +1,34 @@
+[package]
+name = "zxcvbn-tsrs-parity"
+description = "The parity checks of zxcvbn-tsrs against zxcvbn-ts, see README.md."
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.88"
+license = "MIT"
+publish = false
+
+[dependencies]
+serde_json = { version = "1", features = ["float_roundtrip"] }
+zxcvbn-tsrs = { path = "..", features = ["ser"] }
+zxcvbn-tsrs-lang-ar = { path = "../languages/ar" }
+zxcvbn-tsrs-lang-cs = { path = "../languages/cs" }
+zxcvbn-tsrs-lang-da-dk = { path = "../languages/da-dk" }
+zxcvbn-tsrs-lang-de = { path = "../languages/de" }
+zxcvbn-tsrs-lang-es-es = { path = "../languages/es-es" }
+zxcvbn-tsrs-lang-fa = { path = "../languages/fa" }
+zxcvbn-tsrs-lang-fi = { path = "../languages/fi" }
+zxcvbn-tsrs-lang-fr = { path = "../languages/fr" }
+zxcvbn-tsrs-lang-hr = { path = "../languages/hr" }
+zxcvbn-tsrs-lang-id = { path = "../languages/id" }
+zxcvbn-tsrs-lang-it = { path = "../languages/it" }
+zxcvbn-tsrs-lang-ja = { path = "../languages/ja" }
+zxcvbn-tsrs-lang-ko = { path = "../languages/ko" }
+zxcvbn-tsrs-lang-ku = { path = "../languages/ku" }
+zxcvbn-tsrs-lang-nl-be = { path = "../languages/nl-be" }
+zxcvbn-tsrs-lang-pl = { path = "../languages/pl" }
+zxcvbn-tsrs-lang-pt-br = { path = "../languages/pt-br" }
+zxcvbn-tsrs-lang-ro = { path = "../languages/ro" }
+zxcvbn-tsrs-lang-ru = { path = "../languages/ru" }
+zxcvbn-tsrs-lang-th = { path = "../languages/th" }
+zxcvbn-tsrs-lang-tr = { path = "../languages/tr" }
+zxcvbn-tsrs-lang-zh = { path = "../languages/zh" }

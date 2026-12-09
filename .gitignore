@@ -6,3 +6,4 @@ Cargo.lock
 # zxcvbn-ts reference checkout, used to generate the parity fixtures
 /zxcvbn/
 node_modules/
+/parity/deep-out/

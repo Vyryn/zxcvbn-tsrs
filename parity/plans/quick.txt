@@ -1,0 +1,16 @@
+# A few minutes: English with every option set, a sample of the other languages and fuzzing.
+# config      corpus                    [matches every n-th case]
+default       fixtures                  1
+default       mutations:en:1            20
+default       combos:en:20000           20
+default       user-inputs:en:5000       10
+default       fuzz:20000                10
+levenshtein   user-inputs:en:2000       10
+levenshtein   fuzz:5000                 10
+custom        mutations:common:1        20
+custom        fuzz:5000                 10
+empty         fuzz:5000                 10
+lang:de       combos:de:5000            20
+lang:ro       combos:ro:5000            20
+lang:ja       combos:ja:5000            20
+lang-lev:fr   user-inputs:fr:1000       10

@@ -221,7 +221,7 @@ const USER_INPUT_CASES: Case[] = [
   { password: 'emoji\u{1F600}name', userInputs: ['emoji\u{1F600}name'] },
 ]
 
-const L33T: Record<string, string> = {
+export const L33T: Record<string, string> = {
   a: '4',
   e: '3',
   i: '1',
@@ -237,26 +237,26 @@ const L33T: Record<string, string> = {
   x: '><',
 }
 
-const DELIMITERS = ['', ' ', '-', '_', '.', '', '', '!', '1', '/', '|']
+export const DELIMITERS = ['', ' ', '-', '_', '.', '', '', '!', '1', '/', '|']
 
-interface Data {
+export interface Data {
   passwords: string[]
   words: string[][]
   wordSequences: string[][]
   graphs: Record<string, Record<string, (string | null)[]>>
 }
 
-const pick = <T>(random: () => number, list: T[]) =>
+export const pick = <T>(random: () => number, list: T[]) =>
   list[Math.floor(random() * list.length)]
 
-const capitalize = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
+export const capitalize = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
 
-const leet = (random: () => number, word: string, rate: number) =>
+export const leet = (random: () => number, word: string, rate: number) =>
   Array.from(word)
     .map((c) => (L33T[c] && random() < rate ? L33T[c] : c))
     .join('')
 
-const mutate = (random: () => number, word: string) => {
+export const mutate = (random: () => number, word: string) => {
   switch (Math.floor(random() * 9)) {
     case 0:
       return capitalize(word)
@@ -397,10 +397,10 @@ const dates = (random: () => number, count: number) => {
   return result
 }
 
-const RANDOM_CHARACTERS =
+export const RANDOM_CHARACTERS =
   'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()-_=+[]{};:,.<>/?|~ '
 
-const randomStrings = (random: () => number, count: number) => {
+export const randomStrings = (random: () => number, count: number) => {
   const result: string[] = []
   for (let n = 0; n < count; n += 1) {
     const length = 4 + Math.floor(random() * 20)
@@ -413,7 +413,7 @@ const randomStrings = (random: () => number, count: number) => {
   return result
 }
 
-const repeatsAndSequences = (random: () => number, count: number) => {
+export const repeatsAndSequences = (random: () => number, count: number) => {
   const result: string[] = []
   for (let n = 0; n < count; n += 1) {
     const kind = Math.floor(random() * 4)

@@ -1,31 +1,136 @@
-//! Checks the results against the zxcvbn-ts fixtures, see parity/README.md.
-//!
-//! Every case of a fixture is checked and every mismatch is reported, with a few examples of
-//! each kind, before the test fails. Set PARITY_EXAMPLES to see more examples, and
-//! PARITY_CONFIG to check one option set.
+//! The parity checks against zxcvbn-ts: the options of each config and the comparison of a
+//! case of zxcvbn-ts with the result of this crate. See parity/README.md.
 
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
-use std::fs;
-use std::path::PathBuf;
 use zxcvbn_tsrs::options::{AttackTimes, TimeEstimationValues};
 use zxcvbn_tsrs::translations::Translations;
 use zxcvbn_tsrs::{languages, Options, Zxcvbn};
 
-fn fixtures_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("parity/fixtures")
+type Dictionaries = fn() -> Vec<(String, Vec<String>)>;
+
+/// The data of a language crate
+pub fn language(code: &str) -> (Dictionaries, fn() -> Translations) {
+    match code {
+        "ar" => (
+            zxcvbn_tsrs_lang_ar::dictionaries,
+            zxcvbn_tsrs_lang_ar::translations,
+        ),
+        "cs" => (
+            zxcvbn_tsrs_lang_cs::dictionaries,
+            zxcvbn_tsrs_lang_cs::translations,
+        ),
+        "da-dk" => (
+            zxcvbn_tsrs_lang_da_dk::dictionaries,
+            zxcvbn_tsrs_lang_da_dk::translations,
+        ),
+        "de" => (
+            zxcvbn_tsrs_lang_de::dictionaries,
+            zxcvbn_tsrs_lang_de::translations,
+        ),
+        "es-es" => (
+            zxcvbn_tsrs_lang_es_es::dictionaries,
+            zxcvbn_tsrs_lang_es_es::translations,
+        ),
+        "fa" => (
+            zxcvbn_tsrs_lang_fa::dictionaries,
+            zxcvbn_tsrs_lang_fa::translations,
+        ),
+        "fi" => (
+            zxcvbn_tsrs_lang_fi::dictionaries,
+            zxcvbn_tsrs_lang_fi::translations,
+        ),
+        "fr" => (
+            zxcvbn_tsrs_lang_fr::dictionaries,
+            zxcvbn_tsrs_lang_fr::translations,
+        ),
+        "hr" => (
+            zxcvbn_tsrs_lang_hr::dictionaries,
+            zxcvbn_tsrs_lang_hr::translations,
+        ),
+        "id" => (
+            zxcvbn_tsrs_lang_id::dictionaries,
+            zxcvbn_tsrs_lang_id::translations,
+        ),
+        "it" => (
+            zxcvbn_tsrs_lang_it::dictionaries,
+            zxcvbn_tsrs_lang_it::translations,
+        ),
+        "ja" => (
+            zxcvbn_tsrs_lang_ja::dictionaries,
+            zxcvbn_tsrs_lang_ja::translations,
+        ),
+        "ko" => (
+            zxcvbn_tsrs_lang_ko::dictionaries,
+            zxcvbn_tsrs_lang_ko::translations,
+        ),
+        "ku" => (
+            zxcvbn_tsrs_lang_ku::dictionaries,
+            zxcvbn_tsrs_lang_ku::translations,
+        ),
+        "nl-be" => (
+            zxcvbn_tsrs_lang_nl_be::dictionaries,
+            zxcvbn_tsrs_lang_nl_be::translations,
+        ),
+        "pl" => (
+            zxcvbn_tsrs_lang_pl::dictionaries,
+            zxcvbn_tsrs_lang_pl::translations,
+        ),
+        "pt-br" => (
+            zxcvbn_tsrs_lang_pt_br::dictionaries,
+            zxcvbn_tsrs_lang_pt_br::translations,
+        ),
+        "ro" => (
+            zxcvbn_tsrs_lang_ro::dictionaries,
+            zxcvbn_tsrs_lang_ro::translations,
+        ),
+        "ru" => (
+            zxcvbn_tsrs_lang_ru::dictionaries,
+            zxcvbn_tsrs_lang_ru::translations,
+        ),
+        "th" => (
+            zxcvbn_tsrs_lang_th::dictionaries,
+            zxcvbn_tsrs_lang_th::translations,
+        ),
+        "tr" => (
+            zxcvbn_tsrs_lang_tr::dictionaries,
+            zxcvbn_tsrs_lang_tr::translations,
+        ),
+        "zh" => (
+            zxcvbn_tsrs_lang_zh::dictionaries,
+            zxcvbn_tsrs_lang_zh::translations,
+        ),
+        other => panic!("unknown language {other}"),
+    }
 }
 
-fn reference_year() -> i32 {
-    let meta: Value =
-        serde_json::from_str(&fs::read_to_string(fixtures_dir().join("meta.json")).unwrap())
-            .unwrap();
-    meta["referenceYear"].as_i64().unwrap() as i32
+/// The language configs: "lang:<code>" and, with the Levenshtein option, "lang-lev:<code>"
+fn language_config(config: &str) -> Option<(bool, &str)> {
+    if let Some(code) = config.strip_prefix("lang:") {
+        Some((false, code))
+    } else {
+        config.strip_prefix("lang-lev:").map(|code| (true, code))
+    }
 }
 
-/// The options of each fixture, the same as in parity/generate-fixtures.ts
-fn options(config: &str) -> Options {
-    let english = Options::english().reference_year(reference_year());
+/// The translations the texts of a config are in: the keys, or those of its language
+pub fn translations(config: &str) -> Translations {
+    match language_config(config) {
+        Some((_, code)) => (language(code).1)(),
+        None => Translations::keys().clone(),
+    }
+}
+
+/// The options of a config, the same as in parity/configs.ts
+pub fn options(config: &str, reference_year: i32) -> Options {
+    if let Some((levenshtein, code)) = language_config(config) {
+        let (dictionaries, _) = language(code);
+        return Options::common()
+            .with_dictionaries(dictionaries())
+            .use_levenshtein_distance(levenshtein)
+            .reference_year(reference_year);
+    }
+    let english = Options::english().reference_year(reference_year);
     match config {
         "default" => english,
         "levenshtein" => english.use_levenshtein_distance(true),
@@ -58,33 +163,78 @@ fn options(config: &str) -> Options {
                     },
                 })
         }
-        "empty" => Options::new().reference_year(reference_year()),
+        "empty" => Options::new().reference_year(reference_year),
         other => panic!("unknown config {other}"),
     }
 }
 
+/// The mismatches of a run: how many of each kind, with the first examples
 #[derive(Default)]
-struct Report {
-    cases: usize,
-    mismatches: BTreeMap<String, Vec<String>>,
+pub struct Report {
+    pub cases: usize,
+    /// The cases with at least one mismatch
+    pub failed_cases: usize,
+    pub mismatches: BTreeMap<String, (usize, Vec<String>)>,
 }
+
+/// The examples kept of each kind of mismatch
+const KEPT_EXAMPLES: usize = 50;
 
 impl Report {
     fn add(&mut self, kind: impl Into<String>, example: String) {
-        self.mismatches
-            .entry(kind.into())
-            .or_default()
-            .push(example);
+        let entry = self.mismatches.entry(kind.into()).or_default();
+        entry.0 += 1;
+        if entry.1.len() < KEPT_EXAMPLES {
+            entry.1.push(example);
+        }
     }
 
-    fn print(&self, config: &str) {
+    /// The report as JSON, to merge the reports of shards
+    pub fn to_json(&self, name: &str) -> Value {
+        serde_json::json!({
+            "name": name,
+            "cases": self.cases,
+            "failedCases": self.failed_cases,
+            "mismatches": self.mismatches,
+        })
+    }
+
+    /// A report written by `to_json`
+    pub fn from_json(value: &Value) -> Report {
+        Report {
+            cases: value["cases"].as_u64().unwrap() as usize,
+            failed_cases: value["failedCases"].as_u64().unwrap() as usize,
+            mismatches: serde_json::from_value(value["mismatches"].clone()).unwrap(),
+        }
+    }
+
+    pub fn is_clean(&self) -> bool {
+        self.mismatches.is_empty()
+    }
+
+    /// Adds the mismatches of another run, e.g. of another shard
+    pub fn merge(&mut self, other: Report) {
+        self.cases += other.cases;
+        self.failed_cases += other.failed_cases;
+        for (kind, (count, examples)) in other.mismatches {
+            let entry = self.mismatches.entry(kind).or_default();
+            entry.0 += count;
+            let room = KEPT_EXAMPLES.saturating_sub(entry.1.len());
+            entry.1.extend(examples.into_iter().take(room));
+        }
+    }
+
+    pub fn print(&self, config: &str) {
         let examples: usize = std::env::var("PARITY_EXAMPLES")
             .ok()
             .and_then(|n| n.parse().ok())
             .unwrap_or(5);
-        println!("== {config}: {} cases", self.cases);
-        for (kind, list) in &self.mismatches {
-            println!("  {kind}: {} mismatches", list.len());
+        println!(
+            "== {config}: {} cases, {} with mismatches",
+            self.cases, self.failed_cases
+        );
+        for (kind, (count, list)) in &self.mismatches {
+            println!("  {kind}: {count} mismatches");
             for example in list.iter().take(examples) {
                 println!("    {example}");
             }
@@ -188,7 +338,14 @@ fn compare_matches(
     }
 }
 
-fn check_case(report: &mut Report, zxcvbn: &Zxcvbn, case: &Value) {
+/// Checks one case of zxcvbn-ts, with the translations its texts are in. True if it matches.
+pub fn check_case(
+    report: &mut Report,
+    zxcvbn: &Zxcvbn,
+    translations: &Translations,
+    case: &Value,
+) -> bool {
+    let before: usize = report.mismatches.values().map(|(count, _)| count).sum();
     let password = case["password"].as_str().unwrap();
     let user_inputs: Vec<&str> = case["userInputs"]
         .as_array()
@@ -226,7 +383,7 @@ fn check_case(report: &mut Report, zxcvbn: &Zxcvbn, case: &Value) {
         );
     }
 
-    let keys = Translations::keys();
+    let keys = translations;
     let feedback = entropy.feedback();
     let actual_feedback = serde_json::json!({
         "warning": feedback.warning().map(|w| keys.warning(w)),
@@ -296,32 +453,9 @@ fn check_case(report: &mut Report, zxcvbn: &Zxcvbn, case: &Value) {
         let actual = to_values(&zxcvbn.omnimatch(password, &user_inputs));
         compare_matches(report, "matches", password, expected_matches, &actual);
     }
-}
-
-fn check_config(config: &str) -> Report {
-    let zxcvbn = Zxcvbn::new(options(config));
-    let text = fs::read_to_string(fixtures_dir().join(format!("{config}.jsonl"))).unwrap();
-    let mut report = Report::default();
-    for line in text.lines() {
-        check_case(&mut report, &zxcvbn, &serde_json::from_str(line).unwrap());
+    let after: usize = report.mismatches.values().map(|(count, _)| count).sum();
+    if after > before {
+        report.failed_cases += 1;
     }
-    report
-}
-
-#[test]
-fn parity_with_zxcvbn_ts() {
-    let only = std::env::var("PARITY_CONFIG").ok();
-    let mut failed = false;
-    for config in ["default", "levenshtein", "custom", "empty"] {
-        if only.as_deref().is_some_and(|only| only != config) {
-            continue;
-        }
-        let report = check_config(config);
-        report.print(config);
-        failed |= !report.mismatches.is_empty();
-    }
-    assert!(
-        !failed,
-        "results differ from zxcvbn-ts, see the report above"
-    );
+    after == before
 }
