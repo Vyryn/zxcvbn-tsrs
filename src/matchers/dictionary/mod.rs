@@ -1,0 +1,181 @@
+//! Dictionary words, e.g. "password" or "smith".
+
+mod feedback;
+mod scoring;
+pub(crate) mod word_index;
+
+pub(crate) use self::feedback::feedback;
+pub(crate) use self::scoring::guesses;
+
+use std::collections::HashMap;
+
+use self::word_index::{WordIndex, WordRanges};
+use crate::checker::Context;
+use crate::matching::patterns::DictionaryPattern;
+use crate::matching::{Match, MatchPattern, Password};
+use crate::scoring::utils::to_lower_case;
+
+pub(crate) const USER_INPUTS: &str = "userInputs";
+
+/// A dictionary name is `name` or `name-<suffix>`, e.g. "diceware-common" is a diceware list
+pub(crate) fn is_dictionary_named(dictionary_name: &str, name: &str) -> bool {
+    dictionary_name.starts_with(name)
+        && (dictionary_name.len() == name.len() || dictionary_name.as_bytes()[name.len()] == b'-')
+}
+
+/// The dictionaries of the options
+#[derive(Debug)]
+pub(crate) struct Dictionaries {
+    pub index: WordIndex,
+    // the longest word of each dictionary, in characters
+    pub max_word_sizes: HashMap<String, usize>,
+    // the position of the user inputs among the dictionaries: the one of the dictionary
+    // userInputs, or after the last
+    pub user_inputs_position: usize,
+}
+
+impl Dictionaries {
+    pub fn new(dictionaries: &[(String, Vec<String>)]) -> Dictionaries {
+        let lists: Vec<(&str, &[String])> = dictionaries
+            .iter()
+            .map(|(name, words)| (name.as_str(), words.as_slice()))
+            .collect();
+        let max_word_sizes = dictionaries
+            .iter()
+            .map(|(name, words)| {
+                let max = words
+                    .iter()
+                    .map(|w| w.encode_utf16().count())
+                    .max()
+                    .unwrap_or(0);
+                (name.clone(), max)
+            })
+            .collect();
+        Dictionaries {
+            index: WordIndex::new(&lists),
+            max_word_sizes,
+            user_inputs_position: dictionaries
+                .iter()
+                .position(|(name, _)| name == USER_INPUTS)
+                .unwrap_or(dictionaries.len()),
+        }
+    }
+}
+
+/// The user inputs of one check, lowercased, as the dictionary userInputs
+#[derive(Debug)]
+pub(crate) struct UserInputs {
+    pub index: WordIndex,
+}
+
+impl UserInputs {
+    pub fn new(inputs: &[&str]) -> UserInputs {
+        let words: Vec<String> = inputs.iter().map(|input| to_lower_case(input)).collect();
+        UserInputs {
+            index: WordIndex::new(&[(USER_INPUTS, words.as_slice())]),
+        }
+    }
+}
+
+/// A dictionary a word is in, and its rank there
+#[derive(Debug, Clone)]
+pub(crate) struct Hit {
+    pub dictionary_name: String,
+    pub rank: usize,
+    pub levenshtein_distance: Option<usize>,
+    pub levenshtein_distance_entry: Option<String>,
+}
+
+impl Hit {
+    fn new(dictionary_name: &str, rank: usize) -> Hit {
+        Hit {
+            dictionary_name: dictionary_name.to_string(),
+            rank,
+            levenshtein_distance: None,
+            levenshtein_distance_entry: None,
+        }
+    }
+}
+
+/// The hits of word w of the index and of a user input rank, in the order of the
+/// dictionaries. A user input takes the place of the dictionary userInputs, or comes last
+/// without it.
+pub(crate) fn hits(
+    context: &Context,
+    word: Option<usize>,
+    user_input_rank: Option<usize>,
+) -> Vec<Hit> {
+    let dictionaries = &context.zxcvbn.dictionaries;
+    let position = dictionaries.user_inputs_position;
+    let mut remaining = user_input_rank;
+    let mut hits = Vec::new();
+    if let Some(w) = word {
+        for (dictionary, rank) in dictionaries.index.hits(w) {
+            if dictionary >= position {
+                if let Some(user_rank) = remaining.take() {
+                    hits.push(Hit::new(USER_INPUTS, user_rank));
+                    if dictionary == position {
+                        continue;
+                    }
+                }
+            }
+            hits.push(Hit::new(
+                &dictionaries.index.dictionary_names[dictionary],
+                rank,
+            ));
+        }
+    }
+    if let Some(user_rank) = remaining {
+        hits.push(Hit::new(USER_INPUTS, user_rank));
+    }
+    hits
+}
+
+/// A dictionary match of a hit
+pub(crate) fn hit_match(
+    password: &Password,
+    i: usize,
+    j: usize,
+    matched_word: String,
+    hit: Hit,
+) -> Match {
+    let pattern = DictionaryPattern {
+        matched_word,
+        rank: hit.rank,
+        dictionary_name: hit.dictionary_name,
+        levenshtein_distance: hit.levenshtein_distance,
+        levenshtein_distance_entry: hit.levenshtein_distance_entry,
+        ..DictionaryPattern::default()
+    };
+    Match::new(password, i, j, MatchPattern::Dictionary(pattern))
+}
+
+pub(crate) fn matches(password: &Password, context: &Context) -> Vec<Match> {
+    let index = &context.zxcvbn.dictionaries.index;
+    let user_inputs = &context.user_inputs.index;
+    let length = password.len();
+    let mut matches = Vec::new();
+    for i in 0..length {
+        // the words that start with password[i..=j], narrowed with each j
+        let mut ranges = WordRanges::all(index, user_inputs);
+        for j in i..length {
+            let depth = j - i;
+            ranges.narrow(index, user_inputs, depth, password.lower[j]);
+            // no longer word starts with it
+            if ranges.is_empty() {
+                break;
+            }
+            let word = ranges.word(index, depth + 1);
+            let user_input_rank = ranges
+                .user_input(user_inputs, depth + 1)
+                .and_then(|u| user_inputs.rank(u, 0));
+            if word.is_some() || user_input_rank.is_some() {
+                let matched_word = password.lower_token(i, j);
+                for hit in hits(context, word, user_input_rank) {
+                    matches.push(hit_match(password, i, j, matched_word.clone(), hit));
+                }
+            }
+        }
+    }
+    matches
+}
