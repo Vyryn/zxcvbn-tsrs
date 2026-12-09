@@ -309,7 +309,6 @@ fn check_config(config: &str) -> Report {
 }
 
 #[test]
-#[ignore = "the port does not reach parity yet, run with --ignored to see the report"]
 fn parity_with_zxcvbn_ts() {
     let only = std::env::var("PARITY_CONFIG").ok();
     let mut failed = false;
