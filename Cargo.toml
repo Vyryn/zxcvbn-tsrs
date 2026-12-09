@@ -7,6 +7,7 @@ name = "zxcvbn-tsrs"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.66"
+exclude = ["parity/", "zxcvbn/"]
 
 [dependencies]
 derive_builder = { version = "0.20", optional = true }

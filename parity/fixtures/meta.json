@@ -1,0 +1,159 @@
+{
+  "commit": "c3a1dd882769516aa60b578636b93d05af878e00",
+  "referenceYear": 2026,
+  "configs": [
+    {
+      "name": "default",
+      "options": {
+        "dictionary": {
+          "diceware-common": "7776 words",
+          "passwords-common": "49233 words",
+          "commonWords-en": "55830 words",
+          "firstnames-en": "4945 words",
+          "lastnames-en": "88799 words",
+          "wikipedia-en": "29782 words",
+          "cardinalNumbers-en": "20 words",
+          "ordinalNumbers-en": "20 words",
+          "daysOfWeek-en": "7 words",
+          "months-en": "12 words",
+          "seasons-en": "4 words",
+          "timePeriods-en": "6 words",
+          "rainbowColors-en": "7 words",
+          "directions-en": "4 words",
+          "intermediateDirections-en": "4 words",
+          "sizeProgression-en": "6 words",
+          "militaryAlphabet-en": "26 words",
+          "planets-en": "9 words",
+          "zodiacSigns-en": "12 words",
+          "chineseZodiac-en": "12 words"
+        },
+        "graphs": [
+          "azerty",
+          "dvorak",
+          "jcuken",
+          "keypad",
+          "keypadMac",
+          "qwerty",
+          "qwertz"
+        ]
+      }
+    },
+    {
+      "name": "levenshtein",
+      "options": {
+        "dictionary": {
+          "diceware-common": "7776 words",
+          "passwords-common": "49233 words",
+          "commonWords-en": "55830 words",
+          "firstnames-en": "4945 words",
+          "lastnames-en": "88799 words",
+          "wikipedia-en": "29782 words",
+          "cardinalNumbers-en": "20 words",
+          "ordinalNumbers-en": "20 words",
+          "daysOfWeek-en": "7 words",
+          "months-en": "12 words",
+          "seasons-en": "4 words",
+          "timePeriods-en": "6 words",
+          "rainbowColors-en": "7 words",
+          "directions-en": "4 words",
+          "intermediateDirections-en": "4 words",
+          "sizeProgression-en": "6 words",
+          "militaryAlphabet-en": "26 words",
+          "planets-en": "9 words",
+          "zodiacSigns-en": "12 words",
+          "chineseZodiac-en": "12 words"
+        },
+        "graphs": [
+          "azerty",
+          "dvorak",
+          "jcuken",
+          "keypad",
+          "keypadMac",
+          "qwerty",
+          "qwertz"
+        ],
+        "useLevenshteinDistance": true
+      }
+    },
+    {
+      "name": "custom",
+      "options": {
+        "dictionary": {
+          "diceware-common": "7776 words",
+          "passwords-common": "49233 words",
+          "commonWords-en": "55830 words",
+          "firstnames-en": "4945 words",
+          "lastnames-en": "88799 words",
+          "wikipedia-en": "29782 words",
+          "cardinalNumbers-en": "20 words",
+          "ordinalNumbers-en": "20 words",
+          "daysOfWeek-en": "7 words",
+          "months-en": "12 words",
+          "seasons-en": "4 words",
+          "timePeriods-en": "6 words",
+          "rainbowColors-en": "7 words",
+          "directions-en": "4 words",
+          "intermediateDirections-en": "4 words",
+          "sizeProgression-en": "6 words",
+          "militaryAlphabet-en": "26 words",
+          "planets-en": "9 words",
+          "zodiacSigns-en": "12 words",
+          "chineseZodiac-en": "12 words",
+          "userInputs": [
+            "acme",
+            "widgets",
+            "brian"
+          ]
+        },
+        "graphs": [
+          "qwerty",
+          "keypad"
+        ],
+        "l33tTable": {
+          "a": [
+            "4",
+            "@"
+          ],
+          "e": [
+            "3"
+          ],
+          "o": [
+            "0",
+            "()"
+          ],
+          "s": [
+            "$",
+            "5",
+            "z"
+          ],
+          "u": [
+            "|_|",
+            "v"
+          ]
+        },
+        "useLevenshteinDistance": true,
+        "levenshteinThreshold": 1,
+        "l33tMaxSubstitutions": 8,
+        "maxLength": 24,
+        "timeEstimationValues": {
+          "scoring": {
+            "0": 10000,
+            "1": 10000000,
+            "2": 1000000000,
+            "3": 100000000000
+          },
+          "attackTime": {
+            "onlineThrottlingXPerHour": 200,
+            "onlineNoThrottlingXPerSecond": 50,
+            "offlineSlowHashingXPerSecond": 100000,
+            "offlineFastHashingXPerSecond": 100000000000
+          }
+        }
+      }
+    },
+    {
+      "name": "empty",
+      "options": {}
+    }
+  ]
+}
