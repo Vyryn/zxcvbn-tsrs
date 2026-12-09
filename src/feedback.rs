@@ -256,6 +256,7 @@ fn match_feedback(m: &Match, is_sole_match: bool) -> Option<Feedback> {
         MatchPattern::Sequence(_) => Some(matchers::sequence::feedback()),
         MatchPattern::Regex(pattern) => Some(matchers::regex::feedback(pattern)),
         MatchPattern::Date(_) => Some(matchers::date::feedback()),
-        MatchPattern::Separator | MatchPattern::BruteForce | MatchPattern::WordSequence(_) => None,
+        MatchPattern::WordSequence(pattern) => Some(matchers::word_sequence::feedback(pattern)),
+        MatchPattern::Separator | MatchPattern::BruteForce => None,
     }
 }

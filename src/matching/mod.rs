@@ -105,5 +105,8 @@ pub(crate) fn omnimatch(password: &Password, context: &Context) -> Vec<Match> {
     matches.extend(matchers::sequence::matches(password, context));
     matches.extend(matchers::spatial::matches(password, context));
     matches.extend(matchers::separator::matches(password, context));
+    // word sequences are made of the matches of the other matchers
+    let word_sequences = matchers::word_sequence::matches(password, &matches);
+    matches.extend(word_sequences);
     matches
 }

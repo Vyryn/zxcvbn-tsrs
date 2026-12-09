@@ -10,3 +10,4 @@ pub(crate) mod reverse;
 pub(crate) mod separator;
 pub(crate) mod sequence;
 pub(crate) mod spatial;
+pub(crate) mod word_sequence;
