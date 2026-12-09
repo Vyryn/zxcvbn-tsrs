@@ -1,6 +1,22 @@
 **Unreleased (zxcvbn-tsrs 0.1.0)**
 
+A port of zxcvbn-ts, see MIGRATION.md for the API changes.
+
 - [Breaking] Renamed the crate to `zxcvbn-tsrs`: a port of zxcvbn-ts, no longer tracking zxcvbn-rs
+- [Breaking] The same results as zxcvbn-ts (pinned commit, see parity/README.md): its matching,
+  scoring, search, feedback and crack times, checked against its output for a corpus of passwords
+- [Breaking] `Zxcvbn` and `Options` for dictionaries, keyboard layouts, the l33t table, Levenshtein
+  distance, the maximum length and the time estimation values. `zxcvbn()` uses the English options.
+- [Breaking] Guesses are `f64`, the `u64` saturation is gone
+- [Breaking] Warnings, suggestions and crack times follow zxcvbn-ts; `Entropy::feedback` is no longer
+  optional
+- New matchers: separators, word sequences, Levenshtein distance to dictionary words, and l33t
+  speak with multi-character substitutions
+- Translations: every language of zxcvbn-ts, as `zxcvbn-tsrs-lang-<code>` crates
+- Custom matchers (`custom::Matcher`, `Options::with_matcher`)
+- The data of zxcvbn-ts: common passwords, diceware words, English dictionaries and word sequences,
+  with their NOTICE.md
+- Fixed the wasm32 build; the minimum Rust version is 1.88
 
 **Version 3.1.2**
 

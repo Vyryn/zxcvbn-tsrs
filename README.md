@@ -1,69 +1,123 @@
 # zxcvbn-tsrs
 
 A Rust port of [zxcvbn-ts](https://github.com/zxcvbn-ts/zxcvbn), the maintained TypeScript rewrite of
-Dropbox's zxcvbn. It started as a fork of [zxcvbn-rs](https://github.com/shssoichiro/zxcvbn-rs) and
-aims for the same results as zxcvbn-ts.
+Dropbox's zxcvbn password strength estimator. It started as a fork of
+[zxcvbn-rs](https://github.com/shssoichiro/zxcvbn-rs) and gives the same results as zxcvbn-ts: the same
+guesses, score, feedback and crack times for every password of the parity corpus (see
+[parity/README.md](parity/README.md)).
 
-## Overview
-
-`zxcvbn` is a password strength estimator based off of Dropbox's zxcvbn library. Through pattern matching and conservative estimation, it recognizes and weighs 30k common passwords, common names and surnames according to US census data, popular English words from Wikipedia and US television and movies, and other common patterns like dates, repeats (`aaa`), sequences (`abcd`), keyboard patterns (`qwertyuiop`), and l33t speak.
-
-Consider using zxcvbn as an algorithmic alternative to password composition policy — it is more secure, flexible, and usable when sites require a minimal complexity score in place of annoying rules like "passwords must contain three of {lower, upper, numbers, symbols}".
-
-- **More secure**: policies often fail both ways, allowing weak passwords (`P@ssword1`) and disallowing strong passwords.
-- **More flexible**: zxcvbn allows many password styles to flourish so long as it detects sufficient complexity — passphrases are rated highly given enough uncommon words, keyboard patterns are ranked based on length and number of turns, and capitalization adds more complexity when it's unpredictable.
-- **More usable**: zxcvbn is designed to power simple, rule-free interfaces that give instant feedback. In addition to strength estimation, zxcvbn includes minimal, targeted verbal feedback that can help guide users towards less guessable passwords.
+zxcvbn estimates how many guesses an attacker needs for a password by finding the patterns in it:
+common passwords, words, names, l33t speak, keyboard patterns (`qwertyuiop`), repeats (`aaa`),
+sequences (`abcd`), dates, years and word sequences (`oneTwoThree`). It is an alternative to password
+composition rules: it accepts strong passwords of any style, rejects weak ones that rules let through
+(`P@ssword1`), and gives feedback on how to improve them.
 
 ## Installing
-
-`zxcvbn` can be added to your project's `Cargo.toml` under the `[dependencies]` section, as such:
 
 ```toml
 [dependencies]
 zxcvbn-tsrs = "0.1"
 ```
 
-zxcvbn has a "ser" feature flag you can enable if you require serialization/deserialization support via `serde`.
-It is disabled by default to reduce bloat.
-
-zxcvbn follows Semantic Versioning.
-
-zxcvbn targets the latest stable Rust compiler.
-It may compile on earlier versions of the compiler, but is only guaranteed to work on the latest stable.
-It should also work on the latest beta and nightly, assuming there are no compiler bugs.
+The `ser` feature adds `serde` serialization and deserialization of the results. The language data
+other than English is in separate crates, see [Languages](#languages).
 
 ## Usage
 
-Full API documentation can be found [here](https://docs.rs/zxcvbn-tsrs/*/zxcvbn_tsrs/).
-
-`zxcvbn` exposes one function called `zxcvbn` which can be called to calculate a score (0-4) for a password as well as other relevant information.
-`zxcvbn` may also take an array of user inputs (e.g. username, email address, city, state) to provide warnings for passwords containing such information.
-
-Usage example:
-
 ```rust
-
 use zxcvbn_tsrs::zxcvbn;
 
-fn main() {
-    let estimate = zxcvbn("correcthorsebatterystaple", &[]);
-    println!("{}", estimate.score()); // 3
+let entropy = zxcvbn("correcthorsebatterystaple", &["user@example.com"]);
+println!("score {} of 4, 10^{:.1} guesses", entropy.score(), entropy.guesses_log10());
+println!("{}", entropy.crack_times().offline_slow_hashing_x_per_second());
+if let Some(warning) = entropy.feedback().warning() {
+    println!("{warning}");
+}
+for suggestion in entropy.feedback().suggestions() {
+    println!("{suggestion}");
 }
 ```
 
-Other fields available on the returned `Entropy` struct may be viewed in the [full documentation](https://docs.rs/zxcvbn-tsrs/*/zxcvbn_tsrs/).
+`zxcvbn()` uses the common and English data. The second argument are user inputs, words the password
+shouldn't contain such as the user name or the name of the site.
 
-For very large search spaces, `Entropy::guesses()` saturates at `u64::MAX`.
-Use `Entropy::guesses_log10()` when you need the true order of magnitude.
+For other options, build a `Zxcvbn` once and check passwords with it. Building it indexes the
+dictionaries, which takes a moment:
 
-## Contributing
+```rust
+use zxcvbn_tsrs::{Options, Zxcvbn};
 
-Any contributions are welcome and will be accepted via pull request on GitHub. Bug reports can be
-filed via GitHub issues. Please include as many details as possible. If you have the capability
-to submit a fix with the bug report, it is preferred that you do so via pull request,
-however you do not need to be a Rust developer to contribute.
-Other contributions (such as improving documentation or translations) are also welcome via GitHub.
+let zxcvbn = Zxcvbn::new(
+    Options::english()
+        .with_dictionary("company", ["acme", "widgets"])
+        .use_levenshtein_distance(true)
+        .max_length(128),
+);
+let entropy = zxcvbn.check("4cme-widg3ts", &[]);
+```
+
+The options are those of zxcvbn-ts:
+
+| zxcvbn-ts | zxcvbn-tsrs |
+| --- | --- |
+| `dictionary` | `with_dictionary`, `with_dictionaries`, `without_dictionaries` |
+| `graphs` | `with_graph`, `without_graphs` |
+| `l33tTable` | `with_l33t_table` |
+| `useLevenshteinDistance`, `levenshteinThreshold` | `use_levenshtein_distance`, `levenshtein_threshold` |
+| `l33tMaxSubstitutions` | `l33t_max_substitutions` |
+| `maxLength` | `max_length` (in UTF-16 code units, like zxcvbn-ts) |
+| `timeEstimationValues` | `time_estimation_values` |
+| `translations` | a `Translations`, see below |
+| `matchers` | `with_matcher`, see [Custom matchers](#custom-matchers) |
+
+`Options::new()` has no dictionaries and no keyboard layouts, like the options of zxcvbn-ts.
+`Options::common()` adds the data every language shares (common passwords, diceware words and the
+keyboard layouts), `Options::english()` adds English to it.
+
+## Languages
+
+The English feedback is the `Display` of warnings, suggestions and crack times. The other languages of
+zxcvbn-ts are crates of their own, `zxcvbn-tsrs-lang-<code>`: `ar`, `cs`, `da-dk`, `de`, `es-es`,
+`fa`, `fi`, `fr`, `hr`, `id`, `it`, `ja`, `ko`, `ku`, `nl-be`, `pl`, `pt-br`, `ro`, `ru`, `th`, `tr`
+and `zh`. Each has the dictionaries and the translations of its language:
+
+```rust,ignore
+use zxcvbn_tsrs::{Options, Zxcvbn};
+
+let zxcvbn = Zxcvbn::new(Options::common().with_dictionaries(zxcvbn_tsrs_lang_de::dictionaries()));
+let translations = zxcvbn_tsrs_lang_de::translations();
+let entropy = zxcvbn.check("Passwort123", &[]);
+if let Some(warning) = entropy.feedback().warning() {
+    println!("{}", translations.warning(warning));
+}
+let time = entropy.crack_times().online_no_throttling_x_per_second();
+println!("{}", time.display_with(&translations));
+```
+
+Several languages can be combined by adding the dictionaries of each.
+
+## Custom matchers
+
+A `custom::Matcher` finds a pattern of your own and estimates its guesses, like the custom matchers
+of zxcvbn-ts. See the documentation of the
+[`custom`](https://docs.rs/zxcvbn-tsrs/*/zxcvbn_tsrs/custom/index.html) module.
+
+## Differences from zxcvbn-ts
+
+- The indices of matches (`i`, `j`) count characters (Unicode scalar values), zxcvbn-ts counts UTF-16
+  code units. They differ for characters outside the Basic Multilingual Plane, e.g. emoji.
+- The `pwned` matcher and asynchronous matchers aren't ported yet.
+- A custom matcher can't replace a built-in one by taking its name.
+- The guesses are `f64`, like the numbers of JavaScript.
+
+Migrating from the `zxcvbn` crate 3.x: see [MIGRATION.md](MIGRATION.md).
+
+## WebAssembly
+
+The crate builds for `wasm32-unknown-unknown`. In a browser or a worker it reads the time from
+JavaScript. For another runtime, the `custom_wasm_env` feature imports the time from the host
+instead: a function `unix_time_milliseconds_imported() -> u64` in the module `zxcvbn`.
 
 ## License
 
-zxcvbn is open-source software, distributed under the MIT license.
+MIT. The word lists come from zxcvbn-ts, the `NOTICE.md` next to them names their sources.

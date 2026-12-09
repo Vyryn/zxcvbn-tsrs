@@ -1,7 +1,7 @@
 //! Verbal feedback to help choose better passwords.
 //!
 //! The warnings and suggestions are keys, the same as the translation keys of zxcvbn-ts. They
-//! display as English, [`Translations`](crate::translations::Translations) gives them in other
+//! display as English, [`Translations`] gives them in other
 //! languages.
 
 use crate::custom::Matchers;
