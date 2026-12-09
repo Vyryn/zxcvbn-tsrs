@@ -22,8 +22,6 @@ pub(crate) struct L33tTable {
     /// The substitutions by their first character, the longest first so wider substitutions
     /// are tried before narrower ones
     pub by_first_character: HashMap<char, Vec<L33tSubstitution>>,
-    /// The table itself, for the substitutions with every letter made
-    pub table: Vec<(String, Vec<String>)>,
 }
 
 impl L33tTable {
@@ -72,9 +70,6 @@ impl L33tTable {
             // stable, by the length in UTF-16 code units like zxcvbn-ts
             entries.sort_by_key(|e| std::cmp::Reverse(e.substitution_text.encode_utf16().count()));
         }
-        L33tTable {
-            by_first_character,
-            table: table.to_vec(),
-        }
+        L33tTable { by_first_character }
     }
 }

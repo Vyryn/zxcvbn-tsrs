@@ -1,15 +1,18 @@
 //! Dictionary words with l33t substitutions, e.g. "p4ssw0rd" or "|_|ser".
 
 mod substitutions;
+mod unmunger;
 mod walk;
 
 pub(crate) use self::substitutions::L33tTable;
+pub(crate) use self::unmunger::Trie;
 
 use std::collections::HashSet;
 
+use self::unmunger::clean_passwords;
 use self::walk::{Change, L33tWalk, L33T_NARROW_BUDGET};
 use crate::checker::Context;
-use crate::matchers::dictionary::{hit_match, hits, Hit};
+use crate::matchers::dictionary::{hit_match, hits, levenshtein_hits, Hit};
 use crate::matching::patterns::{L33tSubstitution, MatchPattern};
 use crate::matching::{Match, Password};
 use crate::scoring::utils::to_lower_case;
@@ -87,6 +90,26 @@ pub(crate) fn matches(password: &Password, context: &Context) -> Vec<Match> {
         matches: Vec::new(),
         seen: HashSet::new(),
     };
+    if zxcvbn.options.use_levenshtein_distance && password.len() > 0 {
+        // Levenshtein only checks the whole password, so the l33t words close to it are only
+        // found with every possible substitution made
+        let mut seen_words = HashSet::new();
+        let limit = zxcvbn.options.l33t_max_substitutions;
+        for subbed in clean_passwords(&password.chars, limit, &zxcvbn.l33t_trie) {
+            if subbed.changes.is_empty() {
+                continue;
+            }
+            let matched_word = to_lower_case(&subbed.password);
+            let word: Vec<char> = matched_word.chars().collect();
+            collector.add(
+                (0, password.len() - 1),
+                &matched_word,
+                &subbed.changes,
+                || levenshtein_hits(context, &word),
+                &mut seen_words,
+            );
+        }
+    }
     let found = L33tWalk::new(
         password,
         &zxcvbn.l33t_table,

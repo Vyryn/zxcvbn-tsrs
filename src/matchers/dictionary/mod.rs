@@ -1,14 +1,17 @@
 //! Dictionary words, e.g. "password" or "smith".
 
 mod feedback;
+pub(crate) mod levenshtein;
 mod scoring;
 pub(crate) mod word_index;
 
 pub(crate) use self::feedback::feedback;
 pub(crate) use self::scoring::guesses;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::OnceLock;
 
+use self::levenshtein::LevenshteinDictionary;
 use self::word_index::{WordIndex, WordRanges};
 use crate::checker::Context;
 use crate::matching::patterns::DictionaryPattern;
@@ -32,6 +35,8 @@ pub(crate) struct Dictionaries {
     // the position of the user inputs among the dictionaries: the one of the dictionary
     // userInputs, or after the last
     pub user_inputs_position: usize,
+    // the dictionaries for the Levenshtein option, built on first use
+    levenshtein: Vec<OnceLock<LevenshteinDictionary>>,
 }
 
 impl Dictionaries {
@@ -58,20 +63,46 @@ impl Dictionaries {
                 .iter()
                 .position(|(name, _)| name == USER_INPUTS)
                 .unwrap_or(dictionaries.len()),
+            levenshtein: dictionaries.iter().map(|_| OnceLock::new()).collect(),
         }
     }
+
+    /// The words of a dictionary for the Levenshtein option
+    fn levenshtein(&self, dictionary: usize) -> &LevenshteinDictionary {
+        self.levenshtein[dictionary].get_or_init(|| {
+            LevenshteinDictionary::new(levenshtein_entries(&self.index, dictionary))
+        })
+    }
+
+    fn rank(&self, word: &[char], dictionary: usize) -> Option<usize> {
+        self.index
+            .find(word)
+            .and_then(|w| self.index.rank(w, dictionary))
+    }
+}
+
+/// The (word, rank) entries of a dictionary of an index
+fn levenshtein_entries(index: &WordIndex, dictionary: usize) -> Vec<(String, usize)> {
+    index
+        .entries(dictionary)
+        .into_iter()
+        .map(|(w, rank)| (index.word(w).iter().collect(), rank))
+        .collect()
 }
 
 /// The user inputs of one check, lowercased, as the dictionary userInputs
 #[derive(Debug)]
 pub(crate) struct UserInputs {
     pub index: WordIndex,
+    // the longest input, in characters
+    max_word_size: usize,
 }
 
 impl UserInputs {
     pub fn new(inputs: &[&str]) -> UserInputs {
         let words: Vec<String> = inputs.iter().map(|input| to_lower_case(input)).collect();
         UserInputs {
+            max_word_size: words.iter().map(|w| w.chars().count()).max().unwrap_or(0),
             index: WordIndex::new(&[(USER_INPUTS, words.as_slice())]),
         }
     }
@@ -150,7 +181,95 @@ pub(crate) fn hit_match(
     Match::new(password, i, j, MatchPattern::Dictionary(pattern))
 }
 
+/// The hits of the whole password with the Levenshtein option, in the order of the
+/// dictionaries: the most common entry close to it in each dictionary
+pub(crate) fn levenshtein_hits(context: &Context, password: &[char]) -> Vec<Hit> {
+    let options = &context.zxcvbn.options;
+    let dictionaries = &context.zxcvbn.dictionaries;
+    let threshold = options.levenshtein_threshold;
+    let mut hits = Vec::new();
+    let mut add_hit = |name: &str,
+                       dictionary: &LevenshteinDictionary,
+                       rank: Option<usize>,
+                       max_word_size: usize| {
+        // a password longer than the longest word by more than the threshold is at least that
+        // many edits away from every entry
+        let found = if password.len() > max_word_size + threshold {
+            None
+        } else {
+            dictionary.find(password, threshold, rank)
+        };
+        let entry: String = password.iter().collect();
+        match found {
+            // finding the password itself is an exact match, not a Levenshtein one
+            Some(found) if found.entry != entry => hits.push(Hit {
+                dictionary_name: name.to_string(),
+                rank: found.rank,
+                levenshtein_distance: Some(found.distance),
+                levenshtein_distance_entry: Some(found.entry),
+            }),
+            _ => {
+                if let Some(rank) = rank {
+                    hits.push(Hit::new(name, rank));
+                }
+            }
+        }
+    };
+    let names = &dictionaries.index.dictionary_names;
+    for dictionary in 0..=names.len() {
+        if dictionary == dictionaries.user_inputs_position {
+            let (levenshtein, rank) = user_inputs_levenshtein(context, password);
+            let options_max = dictionaries
+                .max_word_sizes
+                .get(USER_INPUTS)
+                .copied()
+                .unwrap_or(0);
+            let max_word_size = context.user_inputs.max_word_size.max(options_max);
+            add_hit(USER_INPUTS, &levenshtein, rank, max_word_size);
+        } else if dictionary < names.len() {
+            let name = &names[dictionary];
+            add_hit(
+                name,
+                dictionaries.levenshtein(dictionary),
+                dictionaries.rank(password, dictionary),
+                dictionaries.max_word_sizes[name],
+            );
+        }
+    }
+    hits
+}
+
+/// The user inputs with the dictionary userInputs of the options, and the rank of the password
+/// there. A user input keeps its rank.
+fn user_inputs_levenshtein(
+    context: &Context,
+    password: &[char],
+) -> (LevenshteinDictionary, Option<usize>) {
+    let user_inputs = &context.user_inputs.index;
+    let dictionaries = &context.zxcvbn.dictionaries;
+    let mut entries = levenshtein_entries(user_inputs, 0);
+    let mut rank = user_inputs
+        .find(password)
+        .and_then(|w| user_inputs.rank(w, 0));
+    let options = dictionaries
+        .index
+        .dictionary_names
+        .iter()
+        .position(|n| n == USER_INPUTS);
+    if let Some(options) = options {
+        let seen: HashSet<String> = entries.iter().map(|(entry, _)| entry.clone()).collect();
+        for (entry, entry_rank) in levenshtein_entries(&dictionaries.index, options) {
+            if !seen.contains(&entry) {
+                entries.push((entry, entry_rank));
+            }
+        }
+        rank = rank.or_else(|| dictionaries.rank(password, options));
+    }
+    (LevenshteinDictionary::new(entries), rank)
+}
+
 pub(crate) fn matches(password: &Password, context: &Context) -> Vec<Match> {
+    let use_levenshtein = context.zxcvbn.options.use_levenshtein_distance;
     let index = &context.zxcvbn.dictionaries.index;
     let user_inputs = &context.user_inputs.index;
     let length = password.len();
@@ -165,6 +284,11 @@ pub(crate) fn matches(password: &Password, context: &Context) -> Vec<Match> {
             if ranges.is_empty() {
                 break;
             }
+            // the Levenshtein option only checks the whole password, below: it would find too
+            // many false positives in parts of it, and take longer
+            if use_levenshtein && i == 0 && j == length - 1 {
+                break;
+            }
             let word = ranges.word(index, depth + 1);
             let user_input_rank = ranges
                 .user_input(user_inputs, depth + 1)
@@ -174,6 +298,19 @@ pub(crate) fn matches(password: &Password, context: &Context) -> Vec<Match> {
                 for hit in hits(context, word, user_input_rank) {
                     matches.push(hit_match(password, i, j, matched_word.clone(), hit));
                 }
+            }
+        }
+        // the whole password is checked for every dictionary, even if no word starts with it
+        if i == 0 && use_levenshtein {
+            let matched_word = password.lower_token(0, length - 1);
+            for hit in levenshtein_hits(context, &password.lower) {
+                matches.push(hit_match(
+                    password,
+                    0,
+                    length - 1,
+                    matched_word.clone(),
+                    hit,
+                ));
             }
         }
     }

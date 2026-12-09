@@ -5,7 +5,7 @@ use std::time::Duration;
 use crate::entropy::Entropy;
 use crate::feedback;
 use crate::matchers::dictionary::{Dictionaries, UserInputs};
-use crate::matchers::l33t::L33tTable;
+use crate::matchers::l33t::{L33tTable, Trie};
 use crate::matchers::spatial::Graph;
 use crate::matching::{omnimatch, Password};
 use crate::options::Options;
@@ -22,6 +22,8 @@ pub struct Zxcvbn {
     pub(crate) dictionaries: Dictionaries,
     pub(crate) graphs: Vec<Graph>,
     pub(crate) l33t_table: L33tTable,
+    // the l33t table as a trie, only for the Levenshtein option
+    pub(crate) l33t_trie: Trie,
     pub(crate) reference_year: i32,
 }
 
@@ -42,6 +44,11 @@ impl Zxcvbn {
                 .map(|(name, graph)| Graph::new(name, graph))
                 .collect(),
             l33t_table: L33tTable::new(&options.l33t_table),
+            l33t_trie: if options.use_levenshtein_distance {
+                Trie::new(&options.l33t_table)
+            } else {
+                Trie::default()
+            },
             reference_year: options.reference_year.unwrap_or_else(current_year),
             options,
         }
