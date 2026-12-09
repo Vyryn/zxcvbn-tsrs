@@ -7,5 +7,6 @@ pub(crate) mod l33t;
 pub(crate) mod regex;
 pub(crate) mod repeat;
 pub(crate) mod reverse;
+pub(crate) mod separator;
 pub(crate) mod sequence;
 pub(crate) mod spatial;

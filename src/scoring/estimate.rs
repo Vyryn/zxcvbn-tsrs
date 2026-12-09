@@ -37,7 +37,7 @@ fn pattern_guesses(zxcvbn: &Zxcvbn, m: &mut Match) -> f64 {
         MatchPattern::Sequence(pattern) => matchers::sequence::guesses(token, pattern),
         MatchPattern::Regex(pattern) => matchers::regex::guesses(zxcvbn, pattern),
         MatchPattern::Date(pattern) => matchers::date::guesses(zxcvbn, pattern),
-        MatchPattern::Separator => 10.0,
+        MatchPattern::Separator => matchers::separator::guesses(),
         MatchPattern::WordSequence(_) => 0.0,
     }
 }

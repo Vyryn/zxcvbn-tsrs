@@ -104,5 +104,6 @@ pub(crate) fn omnimatch(password: &Password, context: &Context) -> Vec<Match> {
     matches.extend(matchers::repeat::matches(password, context));
     matches.extend(matchers::sequence::matches(password, context));
     matches.extend(matchers::spatial::matches(password, context));
+    matches.extend(matchers::separator::matches(password, context));
     matches
 }
