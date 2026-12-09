@@ -1,0 +1,6 @@
+minúsculo
+pequeno
+médio
+grande
+enorme
+gigante

@@ -1,0 +1,6 @@
+rano
+popołudnie
+wieczór
+noc
+północ
+południe

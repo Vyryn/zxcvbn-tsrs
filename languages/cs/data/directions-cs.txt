@@ -1,0 +1,4 @@
+sever
+jih
+východ
+západ

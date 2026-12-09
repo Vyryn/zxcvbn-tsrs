@@ -1,0 +1,6 @@
+pagi
+siang
+sore
+malam
+tengah malam
+tengah hari

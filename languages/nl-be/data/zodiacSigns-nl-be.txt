@@ -1,0 +1,12 @@
+ram
+stier
+tweelingen
+kreeft
+leeuw
+maagd
+weegschaal
+schorpioen
+boogschutter
+steenbok
+waterman
+vissen

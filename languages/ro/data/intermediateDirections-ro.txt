@@ -1,0 +1,4 @@
+nord-est
+nord-vest
+sud-est
+sud-vest

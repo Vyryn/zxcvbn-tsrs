@@ -1,0 +1,12 @@
+tikus
+kerbau
+macan
+kelinci
+naga
+ular
+kuda
+kambing
+monyet
+ayam
+anjing
+babi

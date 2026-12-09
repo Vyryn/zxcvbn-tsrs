@@ -1,0 +1,12 @@
+rata
+buey
+tigre
+conejo
+dragón
+serpiente
+caballo
+cabra
+mono
+gallo
+perro
+cerdo

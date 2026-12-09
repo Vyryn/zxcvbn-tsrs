@@ -1,0 +1,4 @@
+pohjoinen
+etelä
+itä
+länsi

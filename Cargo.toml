@@ -7,7 +7,10 @@ name = "zxcvbn-tsrs"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.74"
-exclude = ["parity/", "zxcvbn/"]
+exclude = ["languages/", "parity/", "zxcvbn/"]
+
+[workspace]
+members = ["languages/*"]
 
 [dependencies]
 fancy-regex = "0.20"

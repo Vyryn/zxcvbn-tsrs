@@ -1,0 +1,6 @@
+sangat kecil
+kecil
+sedang
+besar
+sangat besar
+raksasa

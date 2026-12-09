@@ -1,0 +1,5 @@
+mañana
+tarde
+noche
+medianoche
+mediodía

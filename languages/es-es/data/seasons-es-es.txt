@@ -1,0 +1,4 @@
+primavera
+verano
+otoño
+invierno

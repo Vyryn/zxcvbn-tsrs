@@ -1,6 +1,7 @@
 //! The language data built into the crate: the common data and English.
 //!
-//! Other languages are separate crates, see the README.
+//! The other languages of zxcvbn-ts are crates of their own, `zxcvbn-tsrs-lang-<code>` (e.g.
+//! `zxcvbn-tsrs-lang-de`), see the README.
 
 pub mod common;
 pub mod en;
@@ -10,7 +11,8 @@ use crate::time_estimates::TimeEstimation;
 use crate::translations::{TimeText, Translations};
 
 /// The words of an embedded dictionary, one per line
-pub(crate) fn words(text: &'static str) -> Vec<String> {
+#[doc(hidden)]
+pub fn words(text: &'static str) -> Vec<String> {
     text.lines().map(str::to_string).collect()
 }
 

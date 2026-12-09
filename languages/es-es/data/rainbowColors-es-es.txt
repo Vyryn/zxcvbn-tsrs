@@ -1,0 +1,7 @@
+rojo
+naranja
+amarillo
+verde
+azul
+índigo
+violeta

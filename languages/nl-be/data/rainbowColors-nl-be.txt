@@ -1,0 +1,7 @@
+rood
+oranje
+geel
+groen
+blauw
+indigo
+violet

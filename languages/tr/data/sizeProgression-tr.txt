@@ -1,0 +1,6 @@
+minicik
+küçük
+orta
+büyük
+kocaman
+devasa

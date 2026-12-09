@@ -1,0 +1,7 @@
+rød
+orange
+gul
+grøn
+blå
+indigo
+violet

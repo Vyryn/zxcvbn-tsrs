@@ -1,0 +1,12 @@
+rat
+os
+tijger
+konijn
+draak
+slang
+paard
+geit
+aap
+haan
+hond
+varken

@@ -1,0 +1,4 @@
+kuzey
+güney
+doğu
+batı

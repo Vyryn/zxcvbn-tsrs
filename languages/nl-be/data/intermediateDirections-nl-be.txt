@@ -1,0 +1,4 @@
+noordoost
+noordwest
+zuidoost
+zuidwest

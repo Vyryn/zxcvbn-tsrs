@@ -1,0 +1,6 @@
+mattina
+pomeriggio
+sera
+notte
+mezzanotte
+mezzogiorno

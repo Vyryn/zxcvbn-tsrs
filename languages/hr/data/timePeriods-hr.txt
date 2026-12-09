@@ -1,0 +1,7 @@
+jutro
+prijepodne
+poslijepodne
+večer
+noć
+ponoć
+podne

@@ -1,0 +1,9 @@
+mercurio
+venere
+terra
+marte
+giove
+saturno
+urano
+nettuno
+plutone

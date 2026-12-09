@@ -1,0 +1,4 @@
+północ
+południe
+wschód
+zachód

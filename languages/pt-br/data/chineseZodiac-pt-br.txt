@@ -1,0 +1,12 @@
+rato
+boi
+tigre
+coelho
+dragão
+serpente
+cavalo
+cabra
+macaco
+galo
+cão
+porco

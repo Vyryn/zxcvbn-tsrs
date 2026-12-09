@@ -1,0 +1,6 @@
+manhã
+tarde
+noite
+madrugada
+meia-noite
+meio-dia

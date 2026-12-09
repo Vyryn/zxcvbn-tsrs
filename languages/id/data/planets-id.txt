@@ -1,0 +1,9 @@
+merkurius
+venus
+bumi
+mars
+yupiter
+saturnus
+uranus
+neptunus
+pluto

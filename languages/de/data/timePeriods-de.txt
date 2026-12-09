@@ -1,0 +1,7 @@
+morgen
+vormittag
+mittag
+nachmittag
+abend
+nacht
+mitternacht

@@ -126,17 +126,32 @@ impl Options {
 
     /// Options with the common and English dictionaries and the common keyboard layouts
     pub fn english() -> Self {
-        let mut options = Options::new();
-        for (name, words) in crate::languages::common::dictionaries() {
-            options = options.with_dictionary(name, words);
-        }
-        for (name, words) in crate::languages::en::dictionaries() {
-            options = options.with_dictionary(name, words);
-        }
+        Options::common().with_dictionaries(crate::languages::en::dictionaries())
+    }
+
+    /// The options with the data of zxcvbn-ts for every language: common passwords, diceware
+    /// words and keyboard layouts. Add the dictionaries of a language crate to it, e.g.
+    /// `Options::common().with_dictionaries(zxcvbn_tsrs_lang_de::dictionaries())`.
+    pub fn common() -> Self {
+        let mut options =
+            Options::new().with_dictionaries(crate::languages::common::dictionaries());
         for (name, graph) in crate::languages::common::adjacency_graphs() {
             options = options.with_graph(name, graph);
         }
         options
+    }
+
+    /// Adds several dictionaries, see [`with_dictionary`](Self::with_dictionary)
+    pub fn with_dictionaries<I, S>(mut self, dictionaries: impl IntoIterator<Item = (S, I)>) -> Self
+    where
+        S: Into<String>,
+        I: IntoIterator,
+        I::Item: Into<String>,
+    {
+        for (name, words) in dictionaries {
+            self = self.with_dictionary(name, words);
+        }
+        self
     }
 
     /// Adds a dictionary, the most common word first.

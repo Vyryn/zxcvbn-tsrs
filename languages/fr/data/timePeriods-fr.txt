@@ -1,0 +1,6 @@
+matin
+après-midi
+soir
+nuit
+minuit
+midi

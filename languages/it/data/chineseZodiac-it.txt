@@ -1,0 +1,12 @@
+topo
+bue
+tigre
+coniglio
+dragone
+serpente
+cavallo
+capra
+scimmia
+gallo
+cane
+maiale

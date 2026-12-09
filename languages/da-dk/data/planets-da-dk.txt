@@ -1,0 +1,9 @@
+merkur
+venus
+jorden
+mars
+jupiter
+saturn
+uranus
+neptun
+pluto

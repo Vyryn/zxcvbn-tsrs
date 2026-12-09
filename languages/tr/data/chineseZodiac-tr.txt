@@ -1,0 +1,12 @@
+fare
+öküz
+kaplan
+tavşan
+ejderha
+yılan
+at
+keçi
+maymun
+horoz
+köpek
+domuz

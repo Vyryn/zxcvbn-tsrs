@@ -1,0 +1,7 @@
+vermelho
+laranja
+amarelo
+verde
+azul
+anil
+violeta

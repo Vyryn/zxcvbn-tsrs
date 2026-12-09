@@ -1,0 +1,7 @@
+punainen
+oranssi
+keltainen
+vihreä
+sininen
+indigo
+violetti

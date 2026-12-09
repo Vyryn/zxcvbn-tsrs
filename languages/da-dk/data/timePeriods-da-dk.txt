@@ -1,0 +1,7 @@
+morgen
+formiddag
+eftermiddag
+aften
+nat
+midnat
+middag

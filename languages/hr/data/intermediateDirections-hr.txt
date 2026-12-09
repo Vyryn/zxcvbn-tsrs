@@ -1,0 +1,4 @@
+sjeveroistok
+sjeverozapad
+jugoistok
+jugozapad

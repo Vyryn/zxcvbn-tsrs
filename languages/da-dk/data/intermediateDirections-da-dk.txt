@@ -1,0 +1,4 @@
+nordøst
+nordvest
+sydøst
+sydvest

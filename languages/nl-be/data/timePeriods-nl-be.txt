@@ -1,0 +1,6 @@
+ochtend
+middag
+avond
+nacht
+middernacht
+middag

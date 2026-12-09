@@ -1,0 +1,4 @@
+norden
+süden
+osten
+westen

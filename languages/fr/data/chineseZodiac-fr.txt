@@ -1,0 +1,12 @@
+rat
+bœuf
+tigre
+lapin
+dragon
+serpent
+cheval
+chèvre
+singe
+coq
+chien
+cochon

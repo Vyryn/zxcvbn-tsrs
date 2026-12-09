@@ -1,0 +1,7 @@
+rosso
+arancione
+giallo
+verde
+blu
+indaco
+violetto

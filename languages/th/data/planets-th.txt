@@ -1,0 +1,9 @@
+dao-phut
+dao-suk
+lok
+dao-angkhan
+dao-pharuhat
+dao-sao
+dao-yurenat
+dao-neptun
+dao-phluto

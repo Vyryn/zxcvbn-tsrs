@@ -1,0 +1,6 @@
+winzig
+klein
+mittel
+groß
+riesig
+gigantisch

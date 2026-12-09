@@ -1,0 +1,4 @@
+nord-est
+nord-ouest
+sud-est
+sud-ouest

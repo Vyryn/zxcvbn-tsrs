@@ -1,0 +1,7 @@
+rot
+orange
+gelb
+grün
+blau
+indigo
+violett

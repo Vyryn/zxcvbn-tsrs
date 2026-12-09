@@ -1,0 +1,12 @@
+ratte
+ochse
+tiger
+hase
+drache
+schlange
+pferd
+ziege
+affe
+hahn
+hund
+schwein

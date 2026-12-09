@@ -1,0 +1,4 @@
+nordeste
+noroeste
+sudeste
+sudoeste

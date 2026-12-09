@@ -1,0 +1,4 @@
+severovýchod
+severozápad
+jihovýchod
+jihozápad

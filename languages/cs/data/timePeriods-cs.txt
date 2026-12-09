@@ -1,0 +1,7 @@
+ráno
+dopoledne
+odpoledne
+večer
+noc
+půlnoc
+poledne

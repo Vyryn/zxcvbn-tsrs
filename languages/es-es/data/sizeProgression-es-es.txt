@@ -1,0 +1,6 @@
+diminuto
+pequeño
+mediano
+grande
+enorme
+gigante

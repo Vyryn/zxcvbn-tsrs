@@ -1,0 +1,4 @@
+jaro
+léto
+podzim
+zima

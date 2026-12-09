@@ -1,0 +1,4 @@
+norte
+sur
+este
+oeste

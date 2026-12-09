@@ -1,0 +1,11 @@
+[package]
+name = "zxcvbn-tsrs-lang-pl"
+description = "The Polish dictionaries and translations of zxcvbn-ts for zxcvbn-tsrs."
+documentation = "https://docs.rs/zxcvbn-tsrs-lang-pl"
+license = "MIT"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.74"
+
+[dependencies]
+zxcvbn-tsrs = { path = "../..", version = "0.1.0" }

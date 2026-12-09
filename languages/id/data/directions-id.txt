@@ -1,0 +1,4 @@
+utara
+selatan
+timur
+barat
