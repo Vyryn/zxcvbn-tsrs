@@ -21,7 +21,7 @@ fn most_used_separator(chars: &[char]) -> Option<char> {
     }
     let mut best: Option<(char, usize)> = None;
     for (c, count) in counts {
-        if best.map_or(true, |(_, best_count)| count > best_count) {
+        if best.is_none_or(|(_, best_count)| count > best_count) {
             best = Some((c, count));
         }
     }

@@ -90,7 +90,7 @@ fn without_separator(password: &Password, reference_year: i32) -> Vec<Match> {
             // reference year, it takes the fewest guesses: '111504' is 11-15-04, not 1-1-1504
             let mut best: Option<&Dmy> = None;
             for candidate in &candidates {
-                if best.map_or(true, |b| metric(candidate) < metric(b)) {
+                if best.is_none_or(|b| metric(candidate) < metric(b)) {
                     best = Some(candidate);
                 }
             }
@@ -177,7 +177,7 @@ fn filter_noise(mut matches: Vec<Match>) -> Vec<Match> {
     let mut result = Vec::new();
     let mut max_j: Option<usize> = None;
     for m in matches {
-        if max_j.map_or(true, |max_j| m.j > max_j) {
+        if max_j.is_none_or(|max_j| m.j > max_j) {
             max_j = Some(m.j);
             result.push(m);
         }

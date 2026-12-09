@@ -196,7 +196,7 @@ impl<'a> L33tWalk<'a> {
         if depth > 0 && !self.changes.is_empty() {
             self.emit(position, depth);
         }
-        let past_last = self.last_substitution.map_or(true, |last| position > last);
+        let past_last = self.last_substitution.is_none_or(|last| position > last);
         if position == self.password.len() || (self.changes.is_empty() && past_last) {
             return;
         }

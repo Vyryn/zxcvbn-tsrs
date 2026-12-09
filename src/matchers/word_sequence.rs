@@ -69,7 +69,7 @@ pub(crate) fn matches(password: &Password, matches: &[Match]) -> Vec<Match> {
     // only the matches that don't overlap, favoring earlier ones
     let mut filtered: Vec<(&Match, &DictionaryPattern)> = Vec::new();
     for word in words {
-        if filtered.last().map_or(true, |(last, _)| word.0.i > last.j) {
+        if filtered.last().is_none_or(|(last, _)| word.0.i > last.j) {
             filtered.push(word);
         }
     }
