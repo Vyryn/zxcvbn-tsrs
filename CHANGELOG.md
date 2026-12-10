@@ -17,6 +17,10 @@ A port of zxcvbn-ts, see MIGRATION.md for the API changes.
 - The data of zxcvbn-ts: common passwords, diceware words, English dictionaries and word sequences,
   with their NOTICE.md
 - Fixed the wasm32 build; the minimum Rust version is 1.88
+- No dependencies, only `wasm-bindgen` on wasm32 (`fancy-regex`, `lazy_static`, `time` and `web-sys`
+  are gone). With the common and English data a web build is about 970 KB gzipped.
+- [Breaking] `AdjacencyGraph` is a list of (key, neighbours); `Options::with_graph` takes any iterator
+  of them, so a `HashMap` still works
 
 **Version 3.1.2**
 
