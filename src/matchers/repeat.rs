@@ -1,7 +1,5 @@
 //! Repeats: a string repeated, e.g. "aaa" or "abcabcabc".
 
-use std::collections::HashMap;
-
 use crate::checker::Context;
 use crate::feedback::{Feedback, Suggestion, Warning};
 use crate::matching::patterns::RepeatPattern;
@@ -62,7 +60,7 @@ pub(crate) fn matches(password: &Password, context: &Context) -> Vec<Match> {
     let chars = &password.chars;
     let mut matches = Vec::new();
     // the guesses of each repeated string, it is matched like a password of its own
-    let mut base_guesses_cache: HashMap<String, f64> = HashMap::new();
+    let mut base_guesses_cache: Vec<(String, f64)> = Vec::new();
     let mut last_index = 0;
     while last_index < chars.len() {
         let (Some(greedy), Some(lazy)) = (
@@ -90,9 +88,17 @@ pub(crate) fn matches(password: &Password, context: &Context) -> Vec<Match> {
         };
         let j = i + token_length - 1;
         let base_token: String = chars[i..i + base_length].iter().collect();
-        let base_guesses = *base_guesses_cache
-            .entry(base_token.clone())
-            .or_insert_with(|| base_guesses(&base_token, context));
+        let base_guesses = match base_guesses_cache
+            .iter()
+            .find(|(token, _)| *token == base_token)
+        {
+            Some(&(_, guesses)) => guesses,
+            None => {
+                let guesses = base_guesses(&base_token, context);
+                base_guesses_cache.push((base_token.clone(), guesses));
+                guesses
+            }
+        };
         let pattern = RepeatPattern {
             repeat_count: token_length / base_length,
             base_token,

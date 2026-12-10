@@ -3,7 +3,7 @@
 //! The words that start with a prefix are next to each other, so dictionary matching can extend
 //! a prefix one character at a time and stop as soon as no word starts with it.
 
-use std::collections::HashMap;
+use crate::char_map::CharMap;
 
 /// A range of word indices, `[start, end)`
 pub(crate) type Range = (usize, usize);
@@ -23,7 +23,7 @@ pub(crate) struct WordIndex {
     list_sizes: Vec<usize>,
     // the range of the words that start with each character, narrowing all words by their
     // first character is the widest search
-    first_characters: HashMap<char, Range>,
+    first_characters: CharMap<Range>,
 }
 
 impl WordIndex {
@@ -67,7 +67,7 @@ impl WordIndex {
         index.hit_start.push(index.hit_dictionary.len());
         for w in 0..index.len() {
             if let Some(&first) = index.word(w).first() {
-                let range = index.first_characters.entry(first).or_insert((w, w));
+                let range = index.first_characters.get_or_insert_with(first, || (w, w));
                 range.1 = w + 1;
             }
         }
@@ -113,7 +113,7 @@ impl WordIndex {
     /// at depth
     pub fn narrow(&self, range: &mut Range, depth: usize, c: char) {
         if depth == 0 && range.0 == 0 && range.1 == self.len() {
-            *range = match self.first_characters.get(&c) {
+            *range = match self.first_characters.get(c) {
                 Some(&found) => found,
                 None => (range.1, range.1),
             };

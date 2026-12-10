@@ -9,6 +9,7 @@ extern crate lazy_static;
 #[macro_use]
 extern crate quickcheck;
 
+mod char_map;
 mod checker;
 pub mod custom;
 mod entropy;

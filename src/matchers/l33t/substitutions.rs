@@ -1,7 +1,6 @@
 //! The l33t table of the options, by the first character of each substitution.
 
-use std::collections::HashMap;
-
+use crate::char_map::CharMap;
 use crate::scoring::utils::to_lower_case;
 
 /// A substitution of the l33t table and the letters it can stand for
@@ -21,7 +20,7 @@ pub(crate) struct L33tSubstitution {
 pub(crate) struct L33tTable {
     /// The substitutions by their first character, the longest first so wider substitutions
     /// are tried before narrower ones
-    pub by_first_character: HashMap<char, Vec<L33tSubstitution>>,
+    pub by_first_character: CharMap<Vec<L33tSubstitution>>,
 }
 
 impl L33tTable {
@@ -59,11 +58,10 @@ impl L33tTable {
                 }
             }
         }
-        let mut by_first_character: HashMap<char, Vec<L33tSubstitution>> = HashMap::new();
+        let mut by_first_character: CharMap<Vec<L33tSubstitution>> = CharMap::default();
         for substitution in substitutions {
             by_first_character
-                .entry(substitution.substitution[0])
-                .or_default()
+                .get_or_insert_with(substitution.substitution[0], Vec::new)
                 .push(substitution);
         }
         for entries in by_first_character.values_mut() {

@@ -238,7 +238,7 @@ fn substitutions_at<'a>(
     let character = password.chars[position];
     let mut matching: Vec<&L33tSubstitution> = table
         .by_first_character
-        .get(&lower)
+        .get(lower)
         .map(|entries| {
             entries
                 .iter()
@@ -250,7 +250,7 @@ fn substitutions_at<'a>(
         })
         .unwrap_or_default();
     if character != lower {
-        if let Some(entries) = table.by_first_character.get(&character) {
+        if let Some(entries) = table.by_first_character.get(character) {
             for entry in entries {
                 if starts_with(&password.chars, position, &entry.substitution) {
                     matching.push(entry);

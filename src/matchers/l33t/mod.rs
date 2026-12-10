@@ -54,9 +54,10 @@ impl Collector<'_> {
         matched_word: &str,
         changes: &[Change],
         hits: impl FnOnce() -> Vec<Hit>,
-        seen_words: &mut HashSet<(usize, usize, String)>,
+        seen_words: &mut HashSet<(usize, usize, String, String)>,
     ) {
-        if !seen_words.insert((i, j, matched_word.to_string())) {
+        // the same type of set as `seen`, so its code is compiled once
+        if !seen_words.insert((i, j, matched_word.to_string(), String::new())) {
             return;
         }
         let token = self.password.token(i, j);

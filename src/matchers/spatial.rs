@@ -1,7 +1,6 @@
 //! Keyboard patterns: keys next to each other, e.g. "qwerty" or "zaq1".
 
-use std::collections::HashMap;
-
+use crate::char_map::CharMap;
 use crate::checker::{Context, Zxcvbn};
 use crate::feedback::{Feedback, Suggestion, Warning};
 use crate::matching::patterns::SpatialPattern;
@@ -14,7 +13,7 @@ use crate::scoring::utils::n_ck;
 pub(crate) struct Graph {
     name: String,
     // the neighbours of each key, in the order of the directions. None where there's no key.
-    keys: HashMap<char, Vec<Option<Vec<char>>>>,
+    keys: CharMap<Vec<Option<Vec<char>>>>,
     // keypads have no shift key
     is_keypad: bool,
     starting_positions: f64,
@@ -23,22 +22,24 @@ pub(crate) struct Graph {
 
 impl Graph {
     pub fn new(name: &str, graph: &AdjacencyGraph) -> Graph {
-        let keys: HashMap<char, Vec<Option<Vec<char>>>> = graph
+        let mut keys: CharMap<Vec<Option<Vec<char>>>> = CharMap::with_capacity(graph.len());
+        for (key, adjacents) in graph {
+            let adjacents = adjacents
+                .iter()
+                // an empty neighbour is no neighbour, like in JavaScript
+                .map(|a| {
+                    a.as_ref()
+                        .filter(|a| !a.is_empty())
+                        .map(|a| a.chars().collect())
+                })
+                .collect();
+            keys.insert(*key, adjacents);
+        }
+        let degrees: usize = keys
+            .values()
             .iter()
-            .map(|(key, adjacents)| {
-                let adjacents = adjacents
-                    .iter()
-                    // an empty neighbour is no neighbour, like in JavaScript
-                    .map(|a| {
-                        a.as_ref()
-                            .filter(|a| !a.is_empty())
-                            .map(|a| a.chars().collect())
-                    })
-                    .collect();
-                (*key, adjacents)
-            })
-            .collect();
-        let degrees: usize = keys.values().map(|a| a.iter().flatten().count()).sum();
+            .map(|a| a.iter().flatten().count())
+            .sum();
         Graph {
             name: name.to_string(),
             is_keypad: name.contains("keypad"),
@@ -49,7 +50,7 @@ impl Graph {
     }
 
     fn adjacents(&self, key: char) -> &[Option<Vec<char>>] {
-        self.keys.get(&key).map_or(&[], Vec::as_slice)
+        self.keys.get(key).map_or(&[], Vec::as_slice)
     }
 }
 

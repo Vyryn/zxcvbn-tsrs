@@ -1,7 +1,5 @@
 //! Word sequences: words of the same word list, e.g. "oneTwoThree" or "monday-tuesday".
 
-use std::collections::HashSet;
-
 use crate::feedback::{Feedback, Suggestion, Warning};
 use crate::matchers::dictionary::{is_dictionary_named, USER_INPUTS};
 use crate::matching::patterns::{DictionaryPattern, WordSequencePattern};
@@ -181,7 +179,13 @@ fn gap_options(gap: &str) -> f64 {
 }
 
 fn distinct_chars(text: &str) -> usize {
-    text.chars().collect::<HashSet<_>>().len()
+    let mut seen: Vec<char> = Vec::new();
+    for c in text.chars() {
+        if !seen.contains(&c) {
+            seen.push(c);
+        }
+    }
+    seen.len()
 }
 
 /// Picking the gap character, plus how often it is repeated. A mixed run like "._" is
@@ -207,7 +211,7 @@ fn separator_variations(separators: &[String]) -> f64 {
         2f64.powf(separators.len() as f64)
     };
     // the same separator between every word only has to be guessed once
-    if gaps.iter().collect::<HashSet<_>>().len() == 1 {
+    if gaps.iter().all(|gap| *gap == gaps[0]) {
         return placements * gap_variations(gaps[0]);
     }
     // so does a single character, only its run lengths are charged per gap

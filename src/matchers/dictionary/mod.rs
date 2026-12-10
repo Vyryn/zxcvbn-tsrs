@@ -8,7 +8,6 @@ pub(crate) mod word_index;
 pub(crate) use self::feedback::feedback;
 pub(crate) use self::scoring::guesses;
 
-use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 use self::levenshtein::LevenshteinDictionary;
@@ -30,8 +29,8 @@ pub(crate) fn is_dictionary_named(dictionary_name: &str, name: &str) -> bool {
 #[derive(Debug)]
 pub(crate) struct Dictionaries {
     pub index: WordIndex,
-    // the longest word of each dictionary, in characters
-    pub max_word_sizes: HashMap<String, usize>,
+    // the longest word of each dictionary, in UTF-16 code units, in the order of the index
+    pub max_word_sizes: Vec<usize>,
     // the position of the user inputs among the dictionaries: the one of the dictionary
     // userInputs, or after the last
     pub user_inputs_position: usize,
@@ -47,13 +46,12 @@ impl Dictionaries {
             .collect();
         let max_word_sizes = dictionaries
             .iter()
-            .map(|(name, words)| {
-                let max = words
+            .map(|(_, words)| {
+                words
                     .iter()
                     .map(|w| w.encode_utf16().count())
                     .max()
-                    .unwrap_or(0);
-                (name.clone(), max)
+                    .unwrap_or(0)
             })
             .collect();
         Dictionaries {
@@ -222,11 +220,10 @@ pub(crate) fn levenshtein_hits(context: &Context, password: &[char]) -> Vec<Hit>
     for dictionary in 0..=names.len() {
         if dictionary == dictionaries.user_inputs_position {
             let (levenshtein, rank) = user_inputs_levenshtein(context, password);
-            let options_max = dictionaries
-                .max_word_sizes
-                .get(USER_INPUTS)
-                .copied()
-                .unwrap_or(0);
+            let options_max = names
+                .iter()
+                .position(|n| n == USER_INPUTS)
+                .map_or(0, |d| dictionaries.max_word_sizes[d]);
             let max_word_size = context.user_inputs.max_word_size.max(options_max);
             add_hit(USER_INPUTS, &levenshtein, rank, max_word_size);
         } else if dictionary < names.len() {
@@ -235,7 +232,7 @@ pub(crate) fn levenshtein_hits(context: &Context, password: &[char]) -> Vec<Hit>
                 name,
                 dictionaries.levenshtein(dictionary),
                 dictionaries.rank(password, dictionary),
-                dictionaries.max_word_sizes[name],
+                dictionaries.max_word_sizes[dictionary],
             );
         }
     }
@@ -260,9 +257,10 @@ fn user_inputs_levenshtein(
         .iter()
         .position(|n| n == USER_INPUTS);
     if let Some(options) = options {
-        let seen: HashSet<String> = entries.iter().map(|(entry, _)| entry.clone()).collect();
+        let mut seen: Vec<String> = entries.iter().map(|(entry, _)| entry.clone()).collect();
+        seen.sort_unstable();
         for (entry, entry_rank) in levenshtein_entries(&dictionaries.index, options) {
-            if !seen.contains(&entry) {
+            if seen.binary_search(&entry).is_err() {
                 entries.push((entry, entry_rank));
             }
         }
