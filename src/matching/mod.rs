@@ -32,15 +32,27 @@ pub struct Match {
 }
 
 impl Match {
-    /// A match of `pattern` from `i` to `j` of `password`, not estimated yet
-    pub(crate) fn new(password: &Password, i: usize, j: usize, pattern: MatchPattern) -> Match {
+    /// A match of `pattern` from `i` to `j` of `password`, not estimated yet.
+    ///
+    /// Its token is left empty: most matches never leave the search, so the token is only set
+    /// (`set_token`) on the matches that do. Inside the crate, the token of a match is the
+    /// part of the password from `i` to `j`.
+    pub(crate) fn new(_password: &Password, i: usize, j: usize, pattern: MatchPattern) -> Match {
         Match {
             i,
             j,
-            token: password.token(i, j),
+            token: String::new(),
             pattern,
             guesses: 0.0,
             guesses_log10: 0.0,
+        }
+    }
+
+    /// Sets the token from the password, unless it is set
+    pub(crate) fn set_token(&mut self, password: &Password) {
+        // a match has a character at least, so an empty token is one not set
+        if self.token.is_empty() {
+            self.token = password.token(self.i, self.j);
         }
     }
 
@@ -175,7 +187,10 @@ fn custom_matches(
                 name: name.to_string(),
                 data: found.data,
             };
-            Match::new(password, found.i, found.j, MatchPattern::Custom(pattern))
+            let mut m = Match::new(password, found.i, found.j, MatchPattern::Custom(pattern));
+            // the guesses of a custom matcher may look at the token
+            m.set_token(password);
+            m
         })
         .collect()
 }

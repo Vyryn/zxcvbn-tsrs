@@ -3,7 +3,6 @@
 use crate::checker::Zxcvbn;
 use crate::matchers;
 use crate::matching::{Match, MatchPattern};
-use crate::scoring::utils::log10;
 
 const BRUTEFORCE_CARDINALITY: f64 = 10.0;
 pub(crate) const MIN_SUBMATCH_GUESSES_SINGLE_CHAR: f64 = 10.0;
@@ -27,12 +26,11 @@ pub(crate) fn bruteforce_guesses(length: usize) -> f64 {
 
 /// The guesses of the pattern alone. A dictionary match also gets the numbers they are
 /// calculated from.
-fn pattern_guesses(zxcvbn: &Zxcvbn, m: &mut Match) -> f64 {
+fn pattern_guesses(zxcvbn: &Zxcvbn, m: &mut Match, token: &str) -> f64 {
     if let MatchPattern::Custom(pattern) = &m.pattern {
         let matcher = zxcvbn.options.matchers.get(&pattern.name);
         return matcher.map_or(0.0, |matcher| matcher.guesses(m));
     }
-    let token = &m.token;
     match &mut m.pattern {
         MatchPattern::BruteForce => bruteforce_guesses(m.j + 1 - m.i),
         MatchPattern::Dictionary(pattern) => matchers::dictionary::guesses(token, pattern),
@@ -47,8 +45,16 @@ fn pattern_guesses(zxcvbn: &Zxcvbn, m: &mut Match) -> f64 {
     }
 }
 
-/// Sets the guesses of a match of a password of `password_length` characters
-pub(crate) fn estimate_guesses(zxcvbn: &Zxcvbn, m: &mut Match, password_length: usize) {
+/// Sets the guesses of a match of a password of `password_length` characters. `token` is the
+/// matched part of the password, the token of the match may not be set yet.
+///
+/// `guesses_log10` is left for the caller to set, only the matches of the result need it.
+pub(crate) fn estimate_guesses(
+    zxcvbn: &Zxcvbn,
+    m: &mut Match,
+    token: &str,
+    password_length: usize,
+) {
     let min_guesses = if m.char_count() < password_length {
         if m.char_count() == 1 {
             MIN_SUBMATCH_GUESSES_SINGLE_CHAR
@@ -58,7 +64,5 @@ pub(crate) fn estimate_guesses(zxcvbn: &Zxcvbn, m: &mut Match, password_length: 
     } else {
         1.0
     };
-    let guesses = pattern_guesses(zxcvbn, m).max(min_guesses);
-    m.guesses = guesses;
-    m.guesses_log10 = log10(guesses);
+    m.guesses = pattern_guesses(zxcvbn, m, token).max(min_guesses);
 }

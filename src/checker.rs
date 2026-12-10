@@ -116,7 +116,11 @@ impl Zxcvbn {
             zxcvbn: self,
             user_inputs: &user_inputs,
         };
-        omnimatch(&password, &context)
+        let mut matches = omnimatch(&password, &context);
+        for m in &mut matches {
+            m.set_token(&password);
+        }
+        matches
     }
 }
 
