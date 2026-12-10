@@ -59,6 +59,22 @@ const MIN_GUESSES_BEFORE_GROWING_SEQUENCE: f64 = 10000.0;
 /// candidate is always one that would be rejected
 const BOUND_TOLERANCE: f64 = 1e-9;
 
+/// `x.ceil()`, without the call to libm that it compiles to on targets without a rounding
+/// instruction (e.g. x86-64 without SSE4.1)
+fn ceil(x: f64) -> f64 {
+    // 2^52: from there on every f64 is an integer
+    if !(x.abs() < 4_503_599_627_370_496.0) {
+        return x;
+    }
+    let truncated = x as i64 as f64;
+    if truncated < x {
+        truncated + 1.0
+    } else {
+        // keeps the sign of -0.5 -> -0.0 like ceil
+        truncated.copysign(x)
+    }
+}
+
 /// The best sequence of matches covering a password
 #[derive(Debug, Clone)]
 pub(crate) struct GuessCalculation {
@@ -190,8 +206,13 @@ impl<'a> Search<'a> {
     fn update(&mut self, best: Best, pi: f64, length: usize) {
         let end_index = self.end_index;
         let mut sequence_guesses = self.factorials[length] * pi;
+        // the penalty only adds to the guesses, so a sequence that is no better without it is
+        // rejected below anyway. An infinite one is left to the check for infinite ones.
+        if sequence_guesses < f64::INFINITY && self.best_up_to[length] <= sequence_guesses {
+            return;
+        }
         if !self.exclude_additive {
-            sequence_guesses += self.additive_penalty(pi, length).ceil();
+            sequence_guesses += ceil(self.additive_penalty(pi, length));
         }
         // skip it if a competing sequence with l or fewer matches fares better
         if sequence_guesses == f64::INFINITY {
@@ -399,5 +420,35 @@ pub(crate) fn most_guessable_match_sequence(
         guesses,
         guesses_log10: utils::log10(guesses),
         sequence,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ceil;
+
+    #[test]
+    fn ceil_like_std() {
+        for x in [
+            0.0,
+            -0.0,
+            0.5,
+            -0.5,
+            1.0,
+            1.000_000_1,
+            -1.5,
+            123_456.789,
+            4_503_599_627_370_495.5,
+            4_503_599_627_370_496.0,
+            1e300,
+            -1e300,
+            f64::MAX,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::MIN_POSITIVE,
+        ] {
+            assert_eq!(ceil(x).to_bits(), x.ceil().to_bits(), "{x}");
+        }
+        assert!(ceil(f64::NAN).is_nan());
     }
 }

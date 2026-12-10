@@ -65,8 +65,21 @@ impl Graph {
 }
 
 /// The characters typed with shift on a qwerty keyboard
+const SHIFTED: &[u8] = b"~!@#$%^&*()_+QWERTYUIOP{}|ASDFGHJKL:\"ZXCVBNM<>?";
+
+/// SHIFTED as a bit per ASCII character
+const SHIFTED_BITS: u128 = {
+    let mut bits = 0;
+    let mut index = 0;
+    while index < SHIFTED.len() {
+        bits |= 1 << SHIFTED[index];
+        index += 1;
+    }
+    bits
+};
+
 fn is_shifted(c: char) -> bool {
-    "~!@#$%^&*()_+QWERTYUIOP{}|ASDFGHJKL:\"ZXCVBNM<>?".contains(c)
+    (c as u32) < 128 && SHIFTED_BITS & (1 << c as u32) != 0
 }
 
 pub(crate) fn matches(password: &Password, context: &Context) -> Vec<Match> {
@@ -177,4 +190,15 @@ pub(crate) fn feedback(pattern: &SpatialPattern) -> Feedback {
         Warning::KeyPattern
     };
     Feedback::new(Some(warning), vec![Suggestion::LongerKeyboardPattern])
+}
+
+#[cfg(test)]
+mod shifted_tests {
+    #[test]
+    fn is_shifted() {
+        let shifted = "~!@#$%^&*()_+QWERTYUIOP{}|ASDFGHJKL:\"ZXCVBNM<>?";
+        for c in (0..0x300).filter_map(char::from_u32) {
+            assert_eq!(super::is_shifted(c), shifted.contains(c), "{c:?}");
+        }
+    }
 }

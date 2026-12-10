@@ -1,7 +1,7 @@
 //! Word sequences: words of the same word list, e.g. "oneTwoThree" or "monday-tuesday".
 
 use crate::feedback::{Feedback, Suggestion, Warning};
-use crate::matchers::dictionary::{is_dictionary_named, USER_INPUTS};
+use crate::matchers::dictionary::USER_INPUTS;
 use crate::matching::patterns::{DictionaryPattern, WordSequencePattern};
 use crate::matching::{Match, MatchPattern, Password};
 use crate::scoring::utils::factorial;
@@ -33,9 +33,22 @@ const WORD_SEQUENCE_SEPARATOR_CHARS: [char; 4] = [' ', '-', '_', '.'];
 const WORD_SEQUENCE_LETTER_GAP_OPTIONS: f64 = 26.0;
 
 fn is_word_sequence(dictionary_name: &str) -> bool {
-    WORD_SEQUENCE_NAMES
-        .iter()
-        .any(|name| is_dictionary_named(dictionary_name, name))
+    // none of the names has a '-', so only the part before the first one can be one of them
+    let base = dictionary_name
+        .split_once('-')
+        .map_or(dictionary_name, |(base, _)| base);
+    WORD_SEQUENCE_NAMES.contains(&base)
+}
+
+#[test]
+fn word_sequence_names_without_suffix() {
+    assert!(WORD_SEQUENCE_NAMES.iter().all(|name| !name.contains('-')));
+    for name in ["months", "months-en", "months-en-us", "userInputs"] {
+        assert!(is_word_sequence(name));
+    }
+    for name in ["monthsx", "x-months", "passwords", ""] {
+        assert!(!is_word_sequence(name));
+    }
 }
 
 /// A gap of only separators. An empty one (plain concatenation) counts too.
