@@ -122,15 +122,46 @@ impl Zxcvbn {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn current_year() -> i32 {
-    time::OffsetDateTime::now_utc().year()
+    let since_epoch = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    year_of_unix_millis(since_epoch.as_millis() as i64)
+}
+
+/// The year (UTC) of a time in milliseconds since 1970, the `civil_from_days` of
+/// <https://howardhinnant.github.io/date_algorithms.html>
+#[cfg_attr(
+    all(target_arch = "wasm32", not(feature = "custom_wasm_env")),
+    allow(dead_code)
+)]
+fn year_of_unix_millis(millis: i64) -> i32 {
+    // days since 0000-03-01, in eras of 400 years
+    let days = millis.div_euclid(86_400_000) + 719_468;
+    let era = days.div_euclid(146_097);
+    let day_of_era = days - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    // a year from March: January and February belong to the next one
+    let month_from_march = (5 * day_of_year + 2) / 153;
+    let year = year_of_era + era * 400 + i64::from(month_from_march >= 10);
+    year as i32
 }
 
 #[cfg(all(target_arch = "wasm32", not(feature = "custom_wasm_env")))]
 fn current_year() -> i32 {
-    web_sys::js_sys::Date::new_0()
-        .get_full_year()
-        .try_into()
-        .unwrap()
+    use wasm_bindgen::prelude::wasm_bindgen;
+
+    #[wasm_bindgen]
+    extern "C" {
+        type Date;
+        #[wasm_bindgen(constructor)]
+        fn new() -> Date;
+        #[wasm_bindgen(method, js_name = getFullYear)]
+        fn get_full_year(this: &Date) -> f64;
+    }
+
+    Date::new().get_full_year() as i32
 }
 
 #[cfg(all(target_arch = "wasm32", feature = "custom_wasm_env"))]
@@ -140,7 +171,7 @@ fn current_year() -> i32 {
         fn unix_time_milliseconds_imported() -> u64;
     }
     let unix_millis = unsafe { unix_time_milliseconds_imported() };
-    (time::OffsetDateTime::UNIX_EPOCH + Duration::from_millis(unix_millis)).year()
+    year_of_unix_millis(unix_millis as i64)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -162,12 +193,11 @@ where
 
     #[wasm_bindgen]
     extern "C" {
-        // the global performance, of a window or a worker
-        #[wasm_bindgen(thread_local_v2, js_name = performance)]
-        static PERFORMANCE: web_sys::Performance;
+        // performance.now() of the global performance, of a window or a worker
+        #[wasm_bindgen(js_namespace = performance, js_name = now)]
+        fn now() -> f64;
     }
 
-    let now = || PERFORMANCE.with(web_sys::Performance::now);
     let start_time = now();
     let result = f();
     let calc_time = Duration::from_secs_f64((now() - start_time) / 1000.0);
@@ -187,4 +217,24 @@ where
     let result = f();
     let end_time = unsafe { unix_time_milliseconds_imported() };
     (result, Duration::from_millis(end_time - start_time))
+}
+
+#[cfg(test)]
+mod year_tests {
+    use super::year_of_unix_millis;
+
+    #[test]
+    fn years() {
+        assert_eq!(year_of_unix_millis(0), 1970);
+        assert_eq!(year_of_unix_millis(-1), 1969);
+        // 2000-02-29T00:00:00Z
+        assert_eq!(year_of_unix_millis(951_782_400_000), 2000);
+        // 2024-12-31T23:59:59.999Z and the next millisecond
+        assert_eq!(year_of_unix_millis(1_735_689_599_999), 2024);
+        assert_eq!(year_of_unix_millis(1_735_689_600_000), 2025);
+        // 2100-03-01T00:00:00Z, after a February without a 29th
+        assert_eq!(year_of_unix_millis(4_107_542_400_000), 2100);
+        // 1900-01-01T00:00:00Z
+        assert_eq!(year_of_unix_millis(-2_208_988_800_000), 1900);
+    }
 }

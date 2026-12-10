@@ -2,9 +2,6 @@
 #![recursion_limit = "128"]
 #![warn(missing_docs)]
 
-#[macro_use]
-extern crate lazy_static;
-
 #[cfg(test)]
 #[macro_use]
 extern crate quickcheck;
@@ -31,9 +28,8 @@ pub use crate::matching::Match;
 pub use crate::options::Options;
 pub use crate::scoring::Score;
 
-lazy_static! {
-    static ref DEFAULT: Zxcvbn = Zxcvbn::new(Options::english());
-}
+static DEFAULT: std::sync::LazyLock<Zxcvbn> =
+    std::sync::LazyLock::new(|| Zxcvbn::new(Options::english()));
 
 /// Estimates the strength of a password with the common and English data.
 ///

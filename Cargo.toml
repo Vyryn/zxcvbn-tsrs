@@ -14,13 +14,8 @@ members = ["languages/*", "parity"]
 # the parity test runs with the tests of the crate
 default-members = [".", "parity"]
 
-[dependencies]
-lazy_static = "1.5"
-time = { version = "0.3" }
-
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2"
-web-sys = { version = "0.3", features = ["Performance"] }
 
 [dependencies.serde]
 optional = true

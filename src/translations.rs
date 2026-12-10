@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 use std::fmt;
 use std::sync::Arc;
+use std::sync::LazyLock;
 
 use crate::feedback::{Suggestion, Warning};
 use crate::time_estimates::TimeEstimation;
@@ -46,14 +47,14 @@ pub struct Translations {
     time_estimation: Vec<TimeText>,
 }
 
-lazy_static! {
-    static ref ENGLISH: Translations = crate::languages::en::translations();
-    static ref KEYS: Translations = Translations::new(
+static ENGLISH: LazyLock<Translations> = LazyLock::new(crate::languages::en::translations);
+static KEYS: LazyLock<Translations> = LazyLock::new(|| {
+    Translations::new(
         |warning| warning.key().into(),
         |suggestion| suggestion.key().into(),
         |time| time.key().into(),
-    );
-}
+    )
+});
 
 impl Translations {
     /// Translations with a text for each warning, suggestion and time estimation
