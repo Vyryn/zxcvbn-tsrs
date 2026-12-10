@@ -11,11 +11,11 @@ pub(crate) fn matches(password: &Password, context: &Context) -> Vec<Match> {
     dictionary::matches(&reversed, context)
         .into_iter()
         .map(|mut m| {
-            // map the indices and the token back to the password
+            // map the indices back to the password. The token is set later, from the password
+            // (see Match::new).
             let (i, j) = (last - m.j, last - m.i);
             m.i = i;
             m.j = j;
-            m.token = password.token(i, j);
             if let MatchPattern::Dictionary(pattern) = &mut m.pattern {
                 pattern.reversed = true;
             }
