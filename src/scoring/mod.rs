@@ -75,25 +75,27 @@ enum Best {
     Bruteforce(usize),
 }
 
-/// A slot per sequence length, like the arrays with holes of zxcvbn-ts
-fn set<T>(slots: &mut Vec<Option<T>>, index: usize, value: T) {
-    if slots.len() <= index {
-        slots.resize_with(index + 1, || None);
-    }
-    slots[index] = Some(value);
+/// The best length-l sequence ending at some index
+#[derive(Debug, Clone, Copy)]
+struct Entry {
+    // its final match
+    best: Best,
+    // the product of the guesses of its matches
+    product: f64,
+    // its overall metric
+    total: f64,
 }
 
 struct Search<'a> {
     matches: &'a [Match],
     exclude_additive: bool,
-    // best_matches[k][l] holds the final match of the best length-l match sequence covering
-    // the password up to k, inclusive. None if no length-l sequence beats a shorter one over
-    // the same prefix.
-    best_matches: Vec<Vec<Option<Best>>>,
-    // the product of the guesses of the matches of that sequence
-    guesses_product: Vec<Vec<Option<f64>>>,
-    // the overall metric of that sequence
-    total_guesses: Vec<Vec<Option<f64>>>,
+    // The rows of the end indices, one after the other. Row k holds at index l the best
+    // length-l match sequence covering the password up to k, inclusive. None if no length-l
+    // sequence beats a shorter one over the same prefix. Like the arrays with holes of
+    // zxcvbn-ts, a row is as long as its longest sequence.
+    entries: Vec<Option<Entry>>,
+    // row_starts[k]: where row k starts in entries; it ends where row k + 1 starts
+    row_starts: Vec<usize>,
     // factorials[n] = n!
     factorials: Vec<f64>,
     // additive_penalties[n] = MIN_GUESSES_BEFORE_GROWING_SEQUENCE ^ (n - 1)
@@ -107,34 +109,54 @@ struct Search<'a> {
     // start_bounds[i]: the lowest log10(l! * product) of the sequences ending at i - 1 that a
     // bruteforce match from i can extend, minus i. Infinite if there are none.
     start_bounds: Vec<f64>,
-    // start_lengths[i]: the lengths of those sequences, the ones not ending in bruteforce
-    start_lengths: Vec<Vec<usize>>,
+    // the lengths of those sequences, the ones not ending in bruteforce, for each i one after
+    // the other: those of i from start_length_starts[i] to start_length_starts[i + 1]
+    start_lengths: Vec<usize>,
+    start_length_starts: Vec<usize>,
 }
 
 impl<'a> Search<'a> {
     fn new(length: usize, matches: &'a [Match], exclude_additive: bool) -> Search<'a> {
-        let mut factorials = vec![1.0];
-        let mut additive_penalties = vec![1.0];
-        let mut bruteforce_guesses = vec![estimate::bruteforce_guesses(0)];
+        let mut factorials = Vec::with_capacity(length + 2);
+        let mut additive_penalties = Vec::with_capacity(length + 2);
+        let mut bruteforce_guesses = Vec::with_capacity(length + 2);
+        factorials.push(1.0);
+        additive_penalties.push(1.0);
+        bruteforce_guesses.push(estimate::bruteforce_guesses(0));
         for n in 1..=length + 1 {
-            factorials.push(utils::factorial(n));
+            // the same products, in the same order, as utils::factorial
+            factorials.push(factorials[n - 1] * n as f64);
             additive_penalties.push(MIN_GUESSES_BEFORE_GROWING_SEQUENCE.powf((n - 1) as f64));
             bruteforce_guesses.push(estimate::bruteforce_guesses(n));
         }
+        let mut row_starts = Vec::with_capacity(length + 1);
+        row_starts.push(0);
+        let mut start_length_starts = Vec::with_capacity(length + 1);
+        start_length_starts.extend([0, 0]);
         Search {
             matches,
             exclude_additive,
-            best_matches: vec![Vec::new(); length],
-            guesses_product: vec![Vec::new(); length],
-            total_guesses: vec![Vec::new(); length],
+            entries: Vec::with_capacity(4 * length),
+            row_starts,
             factorials,
             additive_penalties,
             bruteforce_guesses,
             best_up_to: vec![0.0; length + 2],
             end_index: 0,
             start_bounds: vec![0.0; length],
-            start_lengths: vec![Vec::new(); length],
+            start_lengths: Vec::with_capacity(2 * length),
+            start_length_starts,
         }
+    }
+
+    /// The finished row of end index k
+    fn row(&self, k: usize) -> &[Option<Entry>] {
+        &self.entries[self.row_starts[k]..self.row_starts[k + 1]]
+    }
+
+    /// The row of end_index, being filled
+    fn current_row(&self) -> &[Option<Entry>] {
+        &self.entries[self.row_starts[self.end_index]..]
     }
 
     fn start_of(&self, best: Best) -> usize {
@@ -146,7 +168,7 @@ impl<'a> Search<'a> {
 
     fn is_bruteforce(&self, best: Best) -> bool {
         match best {
-            Best::Match(index) => self.matches[index].pattern == MatchPattern::BruteForce,
+            Best::Match(index) => matches!(self.matches[index].pattern, MatchPattern::BruteForce),
             Best::Bruteforce(_) => true,
         }
     }
@@ -163,15 +185,10 @@ impl<'a> Search<'a> {
     }
 
     // considers whether a length-l sequence ending with best is better (fewer guesses) than
-    // the sequences found so far, updating the state if so
-    fn update(&mut self, best: Best, guesses: f64, length: usize) {
+    // the sequences found so far, updating the state if so. `pi` is the product of the
+    // guesses of the sequence.
+    fn update(&mut self, best: Best, pi: f64, length: usize) {
         let end_index = self.end_index;
-        let mut pi = guesses;
-        if length > 1 {
-            // the product of the length-(l-1) sequence ending just before the match
-            let i = self.start_of(best);
-            pi *= self.guesses_product[i - 1][length - 1].unwrap_or(f64::NAN);
-        }
         let mut sequence_guesses = self.factorials[length] * pi;
         if !self.exclude_additive {
             sequence_guesses += self.additive_penalty(pi, length).ceil();
@@ -179,7 +196,7 @@ impl<'a> Search<'a> {
         // skip it if a competing sequence with l or fewer matches fares better
         if sequence_guesses == f64::INFINITY {
             // best_up_to can't tell an infinite sequence from none
-            let competing = &self.total_guesses[end_index];
+            let competing = self.current_row();
             let max_length = length.min(competing.len().saturating_sub(1));
             if (1..=max_length).any(|l| competing[l].is_some()) {
                 return;
@@ -194,28 +211,38 @@ impl<'a> Search<'a> {
             self.best_up_to[l] = sequence_guesses;
             l += 1;
         }
-        set(&mut self.total_guesses[end_index], length, sequence_guesses);
-        set(&mut self.best_matches[end_index], length, best);
-        set(&mut self.guesses_product[end_index], length, pi);
+        let index = self.row_starts[end_index] + length;
+        if self.entries.len() <= index {
+            self.entries.resize(index + 1, None);
+        }
+        self.entries[index] = Some(Entry {
+            best,
+            product: pi,
+            total: sequence_guesses,
+        });
+    }
+
+    // the product of the length-l sequence ending at k, which is there
+    fn product(&self, k: usize, length: usize) -> f64 {
+        self.row(k)[length].map_or(f64::NAN, |entry| entry.product)
     }
 
     // sets start_bounds[i] once the sequences ending at i - 1 are final
     fn bound_start(&mut self, i: usize) {
-        let mut lengths = Vec::new();
         let mut bound = f64::INFINITY;
-        for length in 1..self.best_matches[i - 1].len() {
+        let row = self.row_starts[i - 1]..self.row_starts[i];
+        for length in 1..row.len() {
             // an optimal sequence never has two bruteforce matches next to each other: one
             // spanning both has the same product with a lower length
-            if let Some(best) = self.best_matches[i - 1][length] {
-                if !self.is_bruteforce(best) {
-                    lengths.push(length);
-                    let product = self.guesses_product[i - 1][length].unwrap_or(f64::NAN);
-                    bound = bound.min((self.factorials[length + 1] * product).log10());
+            if let Some(entry) = self.entries[row.start + length] {
+                if !self.is_bruteforce(entry.best) {
+                    self.start_lengths.push(length);
+                    bound = bound.min((self.factorials[length + 1] * entry.product).log10());
                 }
             }
         }
         self.start_bounds[i] = bound - i as f64;
-        self.start_lengths[i] = lengths;
+        self.start_length_starts.push(self.start_lengths.len());
     }
 
     // evaluates the bruteforce matches ending at k
@@ -231,9 +258,10 @@ impl<'a> Search<'a> {
                 continue;
             }
             let guesses = self.bruteforce_guesses[k - i + 1];
-            for index in 0..self.start_lengths[i].len() {
-                let length = self.start_lengths[i][index];
-                self.update(Best::Bruteforce(i), guesses, length + 1);
+            for index in self.start_length_starts[i]..self.start_length_starts[i + 1] {
+                let length = self.start_lengths[index];
+                let pi = guesses * self.product(i - 1, length);
+                self.update(Best::Bruteforce(i), pi, length + 1);
             }
         }
     }
@@ -248,9 +276,10 @@ impl<'a> Search<'a> {
             let m = &self.matches[index];
             let (i, guesses) = (m.i, m.guesses);
             if i > 0 {
-                for length in 1..self.best_matches[i - 1].len() {
-                    if self.best_matches[i - 1][length].is_some() {
-                        self.update(Best::Match(index), guesses, length + 1);
+                let row = self.row_starts[i - 1]..self.row_starts[i];
+                for length in 1..row.len() {
+                    if let Some(entry) = self.entries[row.start + length] {
+                        self.update(Best::Match(index), guesses * entry.product, length + 1);
                     }
                 }
             } else {
@@ -258,7 +287,8 @@ impl<'a> Search<'a> {
             }
         }
         self.bruteforce_update(k);
-        if k + 1 < self.best_matches.len() {
+        self.row_starts.push(self.entries.len());
+        if k + 1 < self.start_bounds.len() {
             self.bound_start(k + 1);
         }
     }
@@ -267,12 +297,12 @@ impl<'a> Search<'a> {
     fn best_length(&self) -> usize {
         let mut best_length = 0;
         let mut fewest = f64::INFINITY;
-        if let Some(totals) = self.total_guesses.last() {
-            for (length, total) in totals.iter().enumerate().skip(1) {
-                if let Some(total) = *total {
-                    if total < fewest {
+        if let Some(k) = self.start_bounds.len().checked_sub(1) {
+            for (length, entry) in self.row(k).iter().enumerate().skip(1) {
+                if let Some(entry) = entry {
+                    if entry.total < fewest {
                         best_length = length;
-                        fewest = total;
+                        fewest = entry.total;
                     }
                 }
             }
@@ -303,45 +333,68 @@ pub(crate) fn most_guessable_match_sequence(
     for m in &mut matches {
         estimate::estimate_guesses(zxcvbn, m, length);
     }
-    // the matches by end index, each sorted by start index, stable for deterministic output
-    let mut by_end: Vec<Vec<usize>> = vec![Vec::new(); length];
-    for (index, m) in matches.iter().enumerate() {
-        by_end[m.j].push(index);
+    // the matches by end index, each sorted by start index, stable for deterministic output:
+    // a counting sort by end index, then an insertion sort of each end index by start
+    let mut end_starts = vec![0usize; length + 1];
+    for m in &matches {
+        end_starts[m.j + 1] += 1;
     }
-    for indices in &mut by_end {
-        crate::sort::sort_indices(indices, &mut |a, b| matches[a].i.cmp(&matches[b].i));
+    for k in 0..length {
+        end_starts[k + 1] += end_starts[k];
+    }
+    let mut by_end = vec![0usize; matches.len()];
+    {
+        let mut next = end_starts.clone();
+        for (index, m) in matches.iter().enumerate() {
+            let position = next[m.j];
+            next[m.j] += 1;
+            // keep the start indices of this end index sorted, after any equal one
+            let mut p = position;
+            while p > end_starts[m.j] && matches[by_end[p - 1]].i > m.i {
+                by_end[p] = by_end[p - 1];
+                p -= 1;
+            }
+            by_end[p] = index;
+        }
     }
 
     let mut search = Search::new(length, &matches, exclude_additive);
-    for (k, indices) in by_end.iter().enumerate() {
-        search.step(k, indices);
+    for k in 0..length {
+        search.step(k, &by_end[end_starts[k]..end_starts[k + 1]]);
     }
 
     // unwind the best sequence from the end
-    let mut sequence = Vec::new();
+    let mut bests = Vec::new();
     let mut length_left = search.best_length();
     let mut k = length as isize - 1;
     while k >= 0 {
-        let best = search.best_matches[k as usize][length_left].expect("a best match");
-        let m = match best {
-            Best::Match(index) => matches[index].clone(),
-            Best::Bruteforce(i) => {
-                let mut m = Match::new(password, i, k as usize, MatchPattern::BruteForce);
-                estimate::estimate_guesses(zxcvbn, &mut m, length);
-                m
-            }
-        };
-        k = m.i as isize - 1;
+        let best = search.row(k as usize)[length_left]
+            .expect("a best match")
+            .best;
+        bests.push((best, k as usize));
+        k = search.start_of(best) as isize - 1;
         length_left -= 1;
-        sequence.push(m);
     }
-    sequence.reverse();
-
     let guesses = if length == 0 {
         1.0
     } else {
-        search.total_guesses[length - 1][sequence.len()].expect("a total")
+        search.row(length - 1)[bests.len()].expect("a total").total
     };
+    drop(search);
+
+    let sequence = bests
+        .into_iter()
+        .rev()
+        .map(|(best, k)| match best {
+            // each match is in the sequence once at most
+            Best::Match(index) => std::mem::take(&mut matches[index]),
+            Best::Bruteforce(i) => {
+                let mut m = Match::new(password, i, k, MatchPattern::BruteForce);
+                estimate::estimate_guesses(zxcvbn, &mut m, length);
+                m
+            }
+        })
+        .collect();
     GuessCalculation {
         guesses,
         guesses_log10: utils::log10(guesses),
