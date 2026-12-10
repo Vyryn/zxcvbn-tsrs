@@ -8,6 +8,7 @@ pub(crate) mod word_index;
 pub(crate) use self::feedback::feedback;
 pub(crate) use self::scoring::guesses;
 
+use std::borrow::Cow;
 use std::sync::OnceLock;
 
 use self::levenshtein::LevenshteinDictionary;
@@ -39,8 +40,8 @@ pub(crate) struct Dictionaries {
 }
 
 impl Dictionaries {
-    pub fn new(dictionaries: &[(String, Vec<String>)]) -> Dictionaries {
-        let lists: Vec<(&str, &[String])> = dictionaries
+    pub fn new(dictionaries: &[(String, Vec<Cow<'static, str>>)]) -> Dictionaries {
+        let lists: Vec<(&str, &[Cow<'static, str>])> = dictionaries
             .iter()
             .map(|(name, words)| (name.as_str(), words.as_slice()))
             .collect();
@@ -49,7 +50,13 @@ impl Dictionaries {
             .map(|(_, words)| {
                 words
                     .iter()
-                    .map(|w| w.encode_utf16().count())
+                    .map(|w| {
+                        if w.is_ascii() {
+                            w.len()
+                        } else {
+                            w.encode_utf16().count()
+                        }
+                    })
                     .max()
                     .unwrap_or(0)
             })

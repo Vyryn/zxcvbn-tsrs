@@ -163,7 +163,7 @@ use zxcvbn_tsrs::languages::{translations_from_tables, words};
 use zxcvbn_tsrs::translations::Translations;
 
 /// The dictionaries: (name, words from the most common)
-pub fn dictionaries() -> Vec<(String, Vec<String>)> {
+pub fn dictionaries() -> Vec<(String, Vec<&'static str>)> {
     generated::DICTIONARIES
         .iter()
         .map(|(name, text)| (name.to_string(), words(text)))

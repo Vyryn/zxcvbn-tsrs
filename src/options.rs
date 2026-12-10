@@ -1,5 +1,6 @@
 //! What a [`Zxcvbn`](crate::Zxcvbn) checks passwords against.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use crate::custom::{Matcher, Matchers};
@@ -104,7 +105,7 @@ pub fn default_l33t_table() -> Vec<(String, Vec<String>)> {
 #[derive(Debug, Clone)]
 pub struct Options {
     pub(crate) matchers: Matchers,
-    pub(crate) dictionaries: Vec<(String, Vec<String>)>,
+    pub(crate) dictionaries: Vec<(String, Vec<Cow<'static, str>>)>,
     pub(crate) graphs: Vec<(String, GraphSource)>,
     pub(crate) l33t_table: Vec<(String, Vec<String>)>,
     pub(crate) use_levenshtein_distance: bool,
@@ -160,7 +161,7 @@ impl Options {
     where
         S: Into<String>,
         I: IntoIterator,
-        I::Item: Into<String>,
+        I::Item: Into<Cow<'static, str>>,
     {
         for (name, words) in dictionaries {
             self = self.with_dictionary(name, words);
@@ -196,16 +197,18 @@ impl Options {
 
     /// Adds a dictionary, the most common word first.
     ///
+    /// Static words are borrowed; pass an owned `String` for a word built at runtime.
+    ///
     /// A dictionary with the same name is replaced and keeps its place, the order of the
     /// dictionaries is the order in which their matches are listed. A dictionary named
     /// "userInputs" holds words that are matched like the user inputs of a check.
     pub fn with_dictionary<I, S>(mut self, name: impl Into<String>, words: I) -> Self
     where
         I: IntoIterator<Item = S>,
-        S: Into<String>,
+        S: Into<Cow<'static, str>>,
     {
         let name = name.into();
-        let words: Vec<String> = words.into_iter().map(Into::into).collect();
+        let words: Vec<Cow<'static, str>> = words.into_iter().map(Into::into).collect();
         match self.dictionaries.iter_mut().find(|(n, _)| *n == name) {
             Some(entry) => entry.1 = words,
             None => self.dictionaries.push((name, words)),

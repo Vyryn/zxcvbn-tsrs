@@ -12,8 +12,8 @@ use crate::translations::{TimeText, Translations};
 
 /// The words of an embedded dictionary, one per line
 #[doc(hidden)]
-pub fn words(text: &'static str) -> Vec<String> {
-    text.lines().map(str::to_string).collect()
+pub fn words(text: &'static str) -> Vec<&'static str> {
+    text.lines().collect()
 }
 
 fn lookup<T: Copy>(table: &[(&str, T)], key: &str) -> T {

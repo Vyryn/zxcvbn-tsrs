@@ -6,7 +6,7 @@ mod generated;
 use crate::options::AdjacencyGraph;
 
 /// The dictionaries: (name, words from the most common)
-pub fn dictionaries() -> Vec<(String, Vec<String>)> {
+pub fn dictionaries() -> Vec<(String, Vec<&'static str>)> {
     generated::DICTIONARIES
         .iter()
         .map(|(name, text)| (name.to_string(), super::words(text)))

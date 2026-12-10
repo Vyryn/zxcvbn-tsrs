@@ -7,7 +7,7 @@ use zxcvbn_tsrs::options::{AttackTimes, TimeEstimationValues};
 use zxcvbn_tsrs::translations::Translations;
 use zxcvbn_tsrs::{languages, Options, Zxcvbn};
 
-type Dictionaries = fn() -> Vec<(String, Vec<String>)>;
+type Dictionaries = fn() -> Vec<(String, Vec<&'static str>)>;
 
 /// The data of a language crate
 pub fn language(code: &str) -> (Dictionaries, fn() -> Translations) {
