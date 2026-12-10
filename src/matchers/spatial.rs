@@ -13,13 +13,30 @@ use crate::scoring::utils::n_ck;
 #[derive(Debug)]
 pub(crate) struct Graph {
     name: String,
-    // the neighbours of each key, in the order of the directions. None where there's no key.
-    keys: CharMap<Vec<Option<Vec<char>>>>,
+    // the neighbours of each key, in the order of the directions and then of the characters
+    // of each direction
+    neighbours: Vec<Vec<Neighbour>>,
+    // the position in neighbours of each ASCII key, NO_KEY for none
+    ascii_keys: [u32; 128],
+    // the position in neighbours of the other keys
+    other_keys: CharMap<u32>,
     // keypads have no shift key
     is_keypad: bool,
     starting_positions: f64,
     average_degree: f64,
 }
+
+/// A character next to a key
+#[derive(Debug, Clone, Copy)]
+struct Neighbour {
+    character: char,
+    // the index of the direction it is in
+    direction: u32,
+    // typed with shift: the second character of the direction, e.g. '@' of '2@'
+    shifted: bool,
+}
+
+const NO_KEY: u32 = u32::MAX;
 
 impl Graph {
     pub fn new(name: &str, graph: &GraphSource) -> Graph {
@@ -42,7 +59,11 @@ impl Graph {
                 .collect(),
         };
         let mut keys: CharMap<Vec<Option<Vec<char>>>> = CharMap::with_capacity(graph.len());
+        let mut order = Vec::with_capacity(graph.len());
         for (key, adjacents) in graph {
+            if keys.get(key).is_none() {
+                order.push(key);
+            }
             keys.insert(key, adjacents);
         }
         let degrees: usize = keys
@@ -50,17 +71,48 @@ impl Graph {
             .iter()
             .map(|a| a.iter().flatten().count())
             .sum();
+        let mut neighbours = Vec::with_capacity(order.len());
+        let mut ascii_keys = [NO_KEY; 128];
+        let mut other_keys = CharMap::default();
+        for key in order {
+            let adjacents = keys.get(key).map_or(&[][..], Vec::as_slice);
+            let mut list = Vec::new();
+            for (direction, adjacent) in adjacents.iter().enumerate() {
+                for (index, &character) in adjacent.iter().flatten().enumerate() {
+                    list.push(Neighbour {
+                        character,
+                        direction: direction as u32,
+                        shifted: index == 1,
+                    });
+                }
+            }
+            let position = neighbours.len() as u32;
+            match ascii_keys.get_mut(key as usize) {
+                Some(slot) => *slot = position,
+                None => other_keys.insert(key, position),
+            }
+            neighbours.push(list);
+        }
         Graph {
             name: name.to_string(),
             is_keypad: name.contains("keypad"),
             starting_positions: keys.len() as f64,
             average_degree: degrees as f64 / keys.len() as f64,
-            keys,
+            neighbours,
+            ascii_keys,
+            other_keys,
         }
     }
 
-    fn adjacents(&self, key: char) -> &[Option<Vec<char>>] {
-        self.keys.get(key).map_or(&[], Vec::as_slice)
+    /// The neighbours of a key, none if it isn't on the keyboard
+    fn neighbours(&self, key: char) -> &[Neighbour] {
+        let position = match self.ascii_keys.get(key as usize) {
+            Some(&position) => position,
+            None => self.other_keys.get(key).copied().unwrap_or(NO_KEY),
+        };
+        self.neighbours
+            .get(position as usize)
+            .map_or(&[], Vec::as_slice)
     }
 }
 
@@ -101,32 +153,32 @@ fn graph_matches(password: &Password, graph: &Graph) -> Vec<Match> {
         let mut turns = 0;
         // the first character is shifted
         let mut shifted_count = usize::from(!graph.is_keypad && is_shifted(chars[i]));
-        let mut previous_adjacents = graph.adjacents(chars[i]);
+        let mut previous_neighbours = graph.neighbours(chars[i]);
         loop {
             let mut found = false;
             // grow the pattern by one character if j isn't past the end
             if j < length {
                 let current = chars[j];
-                for (direction, adjacent) in previous_adjacents.iter().enumerate() {
-                    let Some(adjacent) = adjacent else { continue };
-                    if let Some(index) = adjacent.iter().position(|&c| c == current) {
-                        found = true;
-                        // index 1 in the adjacency means the key is shifted, 0 unshifted:
-                        // 'q' is adjacent to '2@', '@' is shifted, '2' isn't
-                        if index == 1 {
-                            shifted_count += 1;
-                        }
-                        // every pattern starts with a turn
-                        if last_direction != Some(direction) {
-                            turns += 1;
-                            last_direction = Some(direction);
-                        }
-                        break;
+                // the first direction that has it
+                if let Some(neighbour) = previous_neighbours
+                    .iter()
+                    .find(|neighbour| neighbour.character == current)
+                {
+                    found = true;
+                    // index 1 in the adjacency means the key is shifted, 0 unshifted:
+                    // 'q' is adjacent to '2@', '@' is shifted, '2' isn't
+                    if neighbour.shifted {
+                        shifted_count += 1;
+                    }
+                    // every pattern starts with a turn
+                    if last_direction != Some(neighbour.direction) {
+                        turns += 1;
+                        last_direction = Some(neighbour.direction);
                     }
                 }
             }
             if found {
-                previous_adjacents = graph.adjacents(chars[j]);
+                previous_neighbours = graph.neighbours(chars[j]);
                 j += 1;
             } else {
                 // don't consider length 1 or 2 chains
