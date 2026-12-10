@@ -120,7 +120,7 @@ fn sequence_match(password: &Password, sequence: &[(&Match, &DictionaryPattern)]
     let last = sequence[sequence.len() - 1].0;
     let words: Vec<String> = sequence
         .iter()
-        .map(|(_, p)| p.matched_word.clone())
+        .map(|(_, p)| p.matched_word.to_string())
         .collect();
     // one per gap, so the guesses can tell which words are separated
     let separators: Vec<String> = sequence

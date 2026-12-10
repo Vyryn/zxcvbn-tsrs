@@ -121,6 +121,8 @@ impl UserInputs {
 #[derive(Debug, Clone)]
 pub(crate) struct Hit<'a> {
     pub dictionary_name: &'a str,
+    // Static entries can be retained by results without copying each matched word.
+    borrowed_word: Option<&'static str>,
     pub rank: usize,
     pub levenshtein_distance: Option<usize>,
     pub levenshtein_distance_entry: Option<String>,
@@ -130,6 +132,7 @@ impl<'a> Hit<'a> {
     fn new(dictionary_name: &'a str, rank: usize) -> Hit<'a> {
         Hit {
             dictionary_name,
+            borrowed_word: None,
             rank,
             levenshtein_distance: None,
             levenshtein_distance_entry: None,
@@ -146,6 +149,7 @@ pub(crate) fn hits<'a>(
     user_input_rank: Option<usize>,
 ) -> impl Iterator<Item = Hit<'a>> {
     let dictionaries = &context.zxcvbn.dictionaries;
+    let options = &context.zxcvbn.options;
     let position = dictionaries.user_inputs_position;
     let mut remaining = user_input_rank;
     let mut indexed = word
@@ -161,10 +165,11 @@ pub(crate) fn hits<'a>(
         }
         let (dictionary, rank) = next?;
         next = indexed.next();
-        Some(Hit::new(
-            &dictionaries.index.dictionary_names[dictionary],
-            rank,
-        ))
+        let mut hit = Hit::new(&dictionaries.index.dictionary_names[dictionary], rank);
+        if let Cow::Borrowed(word) = &options.dictionaries[dictionary].1[rank - 1] {
+            hit.borrowed_word = Some(word);
+        }
+        Some(hit)
     })
 }
 
@@ -177,7 +182,10 @@ pub(crate) fn hit_match(
     hit: Hit<'_>,
 ) -> Match {
     let pattern = DictionaryPattern {
-        matched_word: matched_word.to_string(),
+        matched_word: hit
+            .borrowed_word
+            .map(Cow::Borrowed)
+            .unwrap_or_else(|| Cow::Owned(matched_word.to_string())),
         rank: hit.rank,
         dictionary_name: hit.dictionary_name.to_string(),
         levenshtein_distance: hit.levenshtein_distance,
@@ -210,6 +218,7 @@ pub(crate) fn levenshtein_hits<'a>(context: &Context<'a>, password: &[char]) -> 
             // finding the password itself is an exact match, not a Levenshtein one
             Some(found) if found.entry != entry => hits.push(Hit {
                 dictionary_name: name,
+                borrowed_word: None,
                 rank: found.rank,
                 levenshtein_distance: Some(found.distance),
                 levenshtein_distance_entry: Some(found.entry),
@@ -315,4 +324,41 @@ pub(crate) fn matches(password: &Password, context: &Context) -> Vec<Match> {
         }
     }
     matches
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Options, Zxcvbn};
+
+    #[test]
+    fn static_words_are_borrowed_and_dynamic_words_outlive_the_checker() {
+        let options = Options::new()
+            .with_dictionary("static", ["password"])
+            .with_dictionary("dynamic", [String::from("password")]);
+        let checker = Zxcvbn::new(options);
+        let user_inputs = UserInputs::new(&["password"]);
+        let context = Context {
+            zxcvbn: &checker,
+            user_inputs: &user_inputs,
+        };
+        let found = matches(&Password::new("password"), &context);
+        drop(checker);
+        drop(user_inputs);
+        let patterns: Vec<_> = found
+            .iter()
+            .filter_map(|m| match &m.pattern {
+                MatchPattern::Dictionary(p) if m.i == 0 && m.j == 7 => Some(p),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(patterns.len(), 3);
+        assert!(matches!(
+            patterns[0].matched_word,
+            Cow::Borrowed("password")
+        ));
+        assert!(matches!(patterns[1].matched_word, Cow::Owned(_)));
+        assert!(matches!(patterns[2].matched_word, Cow::Owned(_)));
+        assert!(patterns.iter().all(|p| p.matched_word == "password"));
+    }
 }

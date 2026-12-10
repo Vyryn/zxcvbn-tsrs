@@ -1,5 +1,6 @@
 //! The patterns a match can be, with the details each matcher found.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 /// The pattern of a match and the details of what was matched
@@ -78,7 +79,7 @@ pub struct L33tSubstitution {
 #[cfg_attr(feature = "ser", serde(rename_all = "camelCase"))]
 pub struct DictionaryPattern {
     /// The word of the dictionary
-    pub matched_word: String,
+    pub matched_word: Cow<'static, str>,
     /// The rank of the word in the dictionary, from 1 for the most common word
     pub rank: usize,
     /// The name of the dictionary, e.g. "passwords-common" or "userInputs"
