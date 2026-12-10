@@ -16,7 +16,7 @@ composition rules: it accepts strong passwords of any style, rejects weak ones t
 
 ```toml
 [dependencies]
-zxcvbn-tsrs = "0.1"
+zxcvbn-tsrs = "0.2"
 ```
 
 The `ser` feature adds `serde` serialization and deserialization of the results. The language data

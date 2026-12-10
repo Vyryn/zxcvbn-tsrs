@@ -9,7 +9,7 @@ API changed with it.
 
 ```toml
 [dependencies]
-zxcvbn-tsrs = "0.1"
+zxcvbn-tsrs = "0.2"
 ```
 
 ```rust,ignore

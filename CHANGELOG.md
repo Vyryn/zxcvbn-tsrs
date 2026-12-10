@@ -1,3 +1,16 @@
+**zxcvbn-tsrs 0.2.0 (2026-12-10)**
+
+Faster under default settings: building the checker takes about 33 ms instead of 85 ms, checking
+the parity corpus about 45 ms instead of 100 ms, with the same results. README.md compares it with
+zxcvbn-ts, Dropbox's zxcvbn and the `zxcvbn` crate.
+
+- [Breaking] The embedded word lists are borrowed: `dictionaries()` of the core and of the language
+  crates returns `Vec<(String, Vec<&'static str>)>`, and `Options::with_dictionary` and
+  `with_dictionaries` take words that are `Into<Cow<'static, str>>` (`&'static str` or `String`)
+- [Breaking] `DictionaryPattern::matched_word` is a `Cow<'static, str>` and `dictionary_name` an
+  `Arc<str>`; their serialized form is unchanged
+- The language crates are 0.2.0 and depend on zxcvbn-tsrs 0.2
+
 **zxcvbn-tsrs 0.1.0 (2026-12-09)**
 
 A port of zxcvbn-ts, see MIGRATION.md for the API changes.
