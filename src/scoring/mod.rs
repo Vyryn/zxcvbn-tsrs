@@ -3,7 +3,6 @@
 pub(crate) mod estimate;
 pub(crate) mod utils;
 
-use std::borrow::Cow;
 use std::fmt::Display;
 use std::sync::OnceLock;
 
@@ -105,7 +104,7 @@ struct Entry {
 }
 
 /// Numbers of the search that depend on a length only
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 struct Tables {
     // factorials[n] = n!
     factorials: Vec<f64>,
@@ -151,7 +150,7 @@ struct Search<'a> {
     entries: Vec<Option<Entry>>,
     // row_starts[k]: where row k starts in entries; it ends where row k + 1 starts
     row_starts: Vec<usize>,
-    tables: Cow<'static, Tables>,
+    tables: &'a Tables,
     // best_up_to[l]: the fewest total guesses of the sequences ending at end_index with l or
     // fewer matches, infinite if there are none. Only kept up to best_up_to_top, the longest
     // finite sequence so far (0 for none, best_up_to[0] is infinite): past it, the value is
@@ -169,14 +168,12 @@ struct Search<'a> {
 }
 
 impl<'a> Search<'a> {
-    fn new(length: usize, matches: &'a [Match], exclude_additive: bool) -> Search<'a> {
-        // the tables of the usual lengths are made once
-        static SHARED: OnceLock<Tables> = OnceLock::new();
-        let tables = if length + 2 <= SHARED_TABLES_SIZE {
-            Cow::Borrowed(SHARED.get_or_init(|| Tables::new(SHARED_TABLES_SIZE)))
-        } else {
-            Cow::Owned(Tables::new(length + 2))
-        };
+    fn new(
+        length: usize,
+        matches: &'a [Match],
+        tables: &'a Tables,
+        exclude_additive: bool,
+    ) -> Search<'a> {
         let mut row_starts = Vec::with_capacity(length + 1);
         row_starts.push(0);
         let mut start_length_starts = Vec::with_capacity(length + 1);
@@ -435,7 +432,16 @@ pub(crate) fn most_guessable_match_sequence(
         }
     }
 
-    let mut search = Search::new(length, &matches, exclude_additive);
+    // the tables of the usual lengths are made once
+    static SHARED: OnceLock<Tables> = OnceLock::new();
+    let owned_tables;
+    let tables = if length + 2 <= SHARED_TABLES_SIZE {
+        SHARED.get_or_init(|| Tables::new(SHARED_TABLES_SIZE))
+    } else {
+        owned_tables = Tables::new(length + 2);
+        &owned_tables
+    };
+    let mut search = Search::new(length, &matches, tables, exclude_additive);
     for k in 0..length {
         search.step(k, &by_end[end_starts[k]..end_starts[k + 1]]);
     }
