@@ -62,9 +62,9 @@ impl Trie {
 
 /// A password with substitutions made, and the changes
 #[derive(Debug, Clone)]
-pub(crate) struct PasswordWithSubs {
+pub(crate) struct PasswordWithSubs<'a> {
     pub password: String,
-    pub changes: Vec<Change>,
+    pub changes: Vec<Change<'a>>,
 }
 
 struct CleanPasswords<'a> {
@@ -72,10 +72,10 @@ struct CleanPasswords<'a> {
     limit: usize,
     trie: &'a Trie,
     buffer: Vec<String>,
-    results: Vec<PasswordWithSubs>,
+    results: Vec<PasswordWithSubs<'a>>,
 }
 
-impl CleanPasswords<'_> {
+impl<'a> CleanPasswords<'a> {
     // the trie nodes of the characters from index on, as far as they go
     fn nodes_at(&self, index: usize) -> Vec<usize> {
         let mut nodes = Vec::new();
@@ -96,7 +96,7 @@ impl CleanPasswords<'_> {
         &mut self,
         index: usize,
         sub_index: usize,
-        changes: Vec<Change>,
+        changes: Vec<Change<'a>>,
         last_sub: Option<&str>,
         consecutive_subs: usize,
     ) {
@@ -129,8 +129,8 @@ impl CleanPasswords<'_> {
                 let mut new_changes = changes.clone();
                 new_changes.push(Change {
                     i: sub_index,
-                    letter: letter.clone(),
-                    substitution: sub.to_string(),
+                    letter,
+                    substitution: sub,
                 });
                 let consecutive = if last_sub == Some(sub) {
                     consecutive_subs + 1
@@ -168,7 +168,11 @@ impl CleanPasswords<'_> {
 }
 
 /// The passwords with every possible substitution made, up to `limit` of them
-pub(crate) fn clean_passwords(chars: &[char], limit: usize, trie: &Trie) -> Vec<PasswordWithSubs> {
+pub(crate) fn clean_passwords<'a>(
+    chars: &'a [char],
+    limit: usize,
+    trie: &'a Trie,
+) -> Vec<PasswordWithSubs<'a>> {
     let mut clean = CleanPasswords {
         chars,
         limit,

@@ -118,17 +118,17 @@ impl UserInputs {
 
 /// A dictionary a word is in, and its rank there
 #[derive(Debug, Clone)]
-pub(crate) struct Hit {
-    pub dictionary_name: String,
+pub(crate) struct Hit<'a> {
+    pub dictionary_name: &'a str,
     pub rank: usize,
     pub levenshtein_distance: Option<usize>,
     pub levenshtein_distance_entry: Option<String>,
 }
 
-impl Hit {
-    fn new(dictionary_name: &str, rank: usize) -> Hit {
+impl<'a> Hit<'a> {
+    fn new(dictionary_name: &'a str, rank: usize) -> Hit<'a> {
         Hit {
-            dictionary_name: dictionary_name.to_string(),
+            dictionary_name,
             rank,
             levenshtein_distance: None,
             levenshtein_distance_entry: None,
@@ -139,35 +139,32 @@ impl Hit {
 /// The hits of word w of the index and of a user input rank, in the order of the
 /// dictionaries. A user input takes the place of the dictionary userInputs, or comes last
 /// without it.
-pub(crate) fn hits(
-    context: &Context,
+pub(crate) fn hits<'a>(
+    context: &Context<'a>,
     word: Option<usize>,
     user_input_rank: Option<usize>,
-) -> Vec<Hit> {
+) -> impl Iterator<Item = Hit<'a>> {
     let dictionaries = &context.zxcvbn.dictionaries;
     let position = dictionaries.user_inputs_position;
     let mut remaining = user_input_rank;
-    let mut hits = Vec::new();
-    if let Some(w) = word {
-        for (dictionary, rank) in dictionaries.index.hits(w) {
-            if dictionary >= position {
-                if let Some(user_rank) = remaining.take() {
-                    hits.push(Hit::new(USER_INPUTS, user_rank));
-                    if dictionary == position {
-                        continue;
-                    }
-                }
+    let mut indexed = word
+        .into_iter()
+        .flat_map(move |w| dictionaries.index.hits(w));
+    let mut next = indexed.next();
+    std::iter::from_fn(move || {
+        if remaining.is_some() && next.is_none_or(|(dictionary, _)| dictionary >= position) {
+            if next.is_some_and(|(dictionary, _)| dictionary == position) {
+                next = indexed.next();
             }
-            hits.push(Hit::new(
-                &dictionaries.index.dictionary_names[dictionary],
-                rank,
-            ));
+            return remaining.take().map(|rank| Hit::new(USER_INPUTS, rank));
         }
-    }
-    if let Some(user_rank) = remaining {
-        hits.push(Hit::new(USER_INPUTS, user_rank));
-    }
-    hits
+        let (dictionary, rank) = next?;
+        next = indexed.next();
+        Some(Hit::new(
+            &dictionaries.index.dictionary_names[dictionary],
+            rank,
+        ))
+    })
 }
 
 /// A dictionary match of a hit
@@ -176,12 +173,12 @@ pub(crate) fn hit_match(
     i: usize,
     j: usize,
     matched_word: String,
-    hit: Hit,
+    hit: Hit<'_>,
 ) -> Match {
     let pattern = DictionaryPattern {
         matched_word,
         rank: hit.rank,
-        dictionary_name: hit.dictionary_name,
+        dictionary_name: hit.dictionary_name.to_string(),
         levenshtein_distance: hit.levenshtein_distance,
         levenshtein_distance_entry: hit.levenshtein_distance_entry,
         ..DictionaryPattern::default()
@@ -191,12 +188,12 @@ pub(crate) fn hit_match(
 
 /// The hits of the whole password with the Levenshtein option, in the order of the
 /// dictionaries: the most common entry close to it in each dictionary
-pub(crate) fn levenshtein_hits(context: &Context, password: &[char]) -> Vec<Hit> {
+pub(crate) fn levenshtein_hits<'a>(context: &Context<'a>, password: &[char]) -> Vec<Hit<'a>> {
     let options = &context.zxcvbn.options;
     let dictionaries = &context.zxcvbn.dictionaries;
     let threshold = options.levenshtein_threshold;
     let mut hits = Vec::new();
-    let mut add_hit = |name: &str,
+    let mut add_hit = |name: &'a str,
                        dictionary: &LevenshteinDictionary,
                        rank: Option<usize>,
                        max_word_size: usize| {
@@ -211,7 +208,7 @@ pub(crate) fn levenshtein_hits(context: &Context, password: &[char]) -> Vec<Hit>
         match found {
             // finding the password itself is an exact match, not a Levenshtein one
             Some(found) if found.entry != entry => hits.push(Hit {
-                dictionary_name: name.to_string(),
+                dictionary_name: name,
                 rank: found.rank,
                 levenshtein_distance: Some(found.distance),
                 levenshtein_distance_entry: Some(found.entry),

@@ -4,6 +4,7 @@
 //! that starts there, for each letter it stands for, and with the character itself. A branch
 //! ends as soon as no word starts with it, so only prefixes of words are explored.
 
+use crate::hasher::FastHashSet;
 use crate::matchers::dictionary::word_index::{WordIndex, WordRanges};
 use crate::matchers::l33t::substitutions::{L33tSubstitution, L33tTable};
 use crate::matching::Password;
@@ -15,16 +16,16 @@ use crate::matching::Password;
 pub(crate) const L33T_NARROW_BUDGET: usize = 100_000;
 
 /// A substitution made in the password: `substitution` at position `i` for `letter`
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Change {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Change<'a> {
     pub i: usize,
-    pub letter: String,
-    pub substitution: String,
+    pub letter: &'a str,
+    pub substitution: &'a str,
 }
 
 /// A word found with substitutions
 #[derive(Debug, Clone)]
-pub(crate) struct L33tWord {
+pub(crate) struct L33tWord<'a> {
     pub i: usize,
     pub j: usize,
     /// The word password[i..=j] stands for with the changes
@@ -33,7 +34,7 @@ pub(crate) struct L33tWord {
     pub word: Option<usize>,
     /// Its rank among the user inputs
     pub user_input_rank: Option<usize>,
-    pub changes: Vec<Change>,
+    pub changes: Vec<Change<'a>>,
 }
 
 pub(crate) struct L33tWalk<'a> {
@@ -42,7 +43,7 @@ pub(crate) struct L33tWalk<'a> {
     user_inputs: &'a WordIndex,
     budget: usize,
     // the substitutions made so far
-    changes: Vec<Change>,
+    changes: Vec<Change<'a>>,
     // the words per depth, they share their first depth characters
     ranges_by_depth: Vec<WordRanges>,
     start: usize,
@@ -57,7 +58,8 @@ pub(crate) struct L33tWalk<'a> {
     // the limit stopped the walk of the current start
     stopped: bool,
     largest_share: usize,
-    found: Vec<L33tWord>,
+    found: Vec<L33tWord<'a>>,
+    seen: FastHashSet<(usize, usize, Option<usize>, Option<usize>)>,
 }
 
 fn starts_with(text: &[char], position: usize, part: &[char]) -> bool {
@@ -91,11 +93,12 @@ impl<'a> L33tWalk<'a> {
             stopped: false,
             largest_share: 0,
             found: Vec::new(),
+            seen: FastHashSet::default(),
         }
     }
 
     /// The words found, in the order they were found
-    pub fn run(mut self) -> Vec<L33tWord> {
+    pub fn run(mut self) -> Vec<L33tWord<'a>> {
         self.ensure_ranges(0);
         let mut stopped_starts = self.walk_every_start();
         // a stopped start walks again from its beginning, so it needs more than it had to get
@@ -172,11 +175,19 @@ impl<'a> L33tWalk<'a> {
 
     // the word of exactly depth characters in the words of depth, if any
     fn emit(&mut self, position: usize, depth: usize) {
+        // Single-character matches are excluded by the collector. Still walk their
+        // prefixes, but do not allocate words or changes for them.
+        if position == self.start + 1 {
+            return;
+        }
         let ranges = self.ranges_by_depth[depth];
         let word = ranges.word(self.index, depth);
         let user_input = ranges.user_input(self.user_inputs, depth);
         let user_input_rank = user_input.and_then(|u| self.user_inputs.rank(u, 0));
         if word.is_some() || user_input_rank.is_some() {
+            if !self.seen.insert((self.start, position, word, user_input)) {
+                return;
+            }
             let matched_word = match word {
                 Some(w) => self.index.word(w).iter().collect(),
                 None => self.user_inputs.word(user_input.unwrap()).iter().collect(),
@@ -200,16 +211,16 @@ impl<'a> L33tWalk<'a> {
         if position == self.password.len() || (self.changes.is_empty() && past_last) {
             return;
         }
-        let substitutions = self.substitutions_at[position].clone();
-        for substitution in substitutions {
+        for sub_index in 0..self.substitutions_at[position].len() {
+            let substitution = self.substitutions_at[position][sub_index];
             for (letter, letter_lower) in
                 substitution.letters.iter().zip(&substitution.letters_lower)
             {
                 if self.has_budget() && self.narrow(depth, letter_lower) {
                     self.changes.push(Change {
                         i: position,
-                        letter: letter.clone(),
-                        substitution: substitution.substitution_text.clone(),
+                        letter,
+                        substitution: &substitution.substitution_text,
                     });
                     self.walk(
                         position + substitution.substitution.len(),

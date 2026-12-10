@@ -184,7 +184,21 @@ impl WordIndex {
             };
             return;
         }
+        if range.1 - range.0 == 1 {
+            if self.key(range.0, depth) != Some(c) {
+                range.0 = range.1;
+            }
+            return;
+        }
         let first = self.find_first(range.0, range.1, depth, Some(c));
+        if first == range.1 || self.key(first, depth) != Some(c) {
+            *range = (first, first);
+            return;
+        }
+        if self.key(range.1 - 1, depth) == Some(c) {
+            range.0 = first;
+            return;
+        }
         // the first word with a higher character, the characters are consecutive
         let end = match char::from_u32(c as u32 + 1) {
             Some(next) => self.find_first(first, range.1, depth, Some(next)),
