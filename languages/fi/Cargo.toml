@@ -1,5 +1,6 @@
 [package]
 name = "zxcvbn-tsrs-lang-fi"
+authors = ["Vyryn"]
 description = "The Finnish dictionaries and translations of zxcvbn-ts for zxcvbn-tsrs."
 documentation = "https://docs.rs/zxcvbn-tsrs-lang-fi"
 repository = "https://github.com/Vyryn/zxcvbn-tsrs"

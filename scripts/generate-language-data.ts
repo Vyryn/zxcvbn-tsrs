@@ -123,6 +123,7 @@ const scaffoldCrate = (language: string) => {
     join(dir, 'Cargo.toml'),
     `[package]
 name = "${crate}"
+authors = ["Vyryn"]
 description = "The ${name} dictionaries and translations of zxcvbn-ts for zxcvbn-tsrs."
 documentation = "https://docs.rs/${crate}"
 repository = "${REPOSITORY}"

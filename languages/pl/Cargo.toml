@@ -1,5 +1,6 @@
 [package]
 name = "zxcvbn-tsrs-lang-pl"
+authors = ["Vyryn"]
 description = "The Polish dictionaries and translations of zxcvbn-ts for zxcvbn-tsrs."
 documentation = "https://docs.rs/zxcvbn-tsrs-lang-pl"
 repository = "https://github.com/Vyryn/zxcvbn-tsrs"

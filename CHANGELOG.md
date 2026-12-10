@@ -1,4 +1,4 @@
-**Unreleased (zxcvbn-tsrs 0.1.0)**
+**zxcvbn-tsrs 0.1.0 (2026-12-09)**
 
 A port of zxcvbn-ts, see MIGRATION.md for the API changes.
 

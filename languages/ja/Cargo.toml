@@ -1,5 +1,6 @@
 [package]
 name = "zxcvbn-tsrs-lang-ja"
+authors = ["Vyryn"]
 description = "The Japanese dictionaries and translations of zxcvbn-ts for zxcvbn-tsrs."
 documentation = "https://docs.rs/zxcvbn-tsrs-lang-ja"
 repository = "https://github.com/Vyryn/zxcvbn-tsrs"

@@ -1,5 +1,6 @@
 [package]
 name = "zxcvbn-tsrs-lang-da-dk"
+authors = ["Vyryn"]
 description = "The Danish dictionaries and translations of zxcvbn-ts for zxcvbn-tsrs."
 documentation = "https://docs.rs/zxcvbn-tsrs-lang-da-dk"
 repository = "https://github.com/Vyryn/zxcvbn-tsrs"
