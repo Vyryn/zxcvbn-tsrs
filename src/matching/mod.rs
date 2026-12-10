@@ -60,12 +60,18 @@ impl Match {
 pub(crate) struct Password {
     pub chars: Vec<char>,
     pub lower: Vec<char>,
+    text: String,
+    lower_text: String,
+    // ASCII character indices already are byte indices, so these stay empty for ASCII.
+    offsets: Vec<usize>,
+    lower_offsets: Vec<usize>,
 }
 
 impl Password {
     pub fn new(text: &str) -> Password {
         let chars: Vec<char> = text.chars().collect();
-        let mut lower: Vec<char> = to_lower_case(text).chars().collect();
+        let mut lower_text = to_lower_case(text);
+        let mut lower: Vec<char> = lower_text.chars().collect();
         if lower.len() != chars.len() {
             // a lowercase form with more characters than zxcvbn-ts knows of, lowercase each
             // character on its own
@@ -73,8 +79,16 @@ impl Password {
                 .iter()
                 .map(|c| to_lower_case(&c.to_string()).chars().next().unwrap_or(*c))
                 .collect();
+            lower_text = lower.iter().collect();
         }
-        Password { chars, lower }
+        Password {
+            chars,
+            lower,
+            text: text.to_string(),
+            offsets: character_offsets(text),
+            lower_offsets: character_offsets(&lower_text),
+            lower_text,
+        }
     }
 
     pub fn len(&self) -> usize {
@@ -82,11 +96,34 @@ impl Password {
     }
 
     pub fn token(&self, i: usize, j: usize) -> String {
-        self.chars[i..=j].iter().collect()
+        self.slice(i, j).to_string()
     }
 
-    pub fn lower_token(&self, i: usize, j: usize) -> String {
-        self.lower[i..=j].iter().collect()
+    pub fn slice(&self, i: usize, j: usize) -> &str {
+        if self.offsets.is_empty() {
+            &self.text[i..j + 1]
+        } else {
+            &self.text[self.offsets[i]..self.offsets[j + 1]]
+        }
+    }
+
+    pub fn lower_slice(&self, i: usize, j: usize) -> &str {
+        if self.lower_offsets.is_empty() {
+            &self.lower_text[i..j + 1]
+        } else {
+            &self.lower_text[self.lower_offsets[i]..self.lower_offsets[j + 1]]
+        }
+    }
+}
+
+fn character_offsets(text: &str) -> Vec<usize> {
+    if text.is_ascii() {
+        Vec::new()
+    } else {
+        text.char_indices()
+            .map(|(byte, _)| byte)
+            .chain(std::iter::once(text.len()))
+            .collect()
     }
 }
 
@@ -140,4 +177,25 @@ fn custom_matches(
             Match::new(password, found.i, found.j, MatchPattern::Custom(pattern))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod password_tests {
+    use super::Password;
+
+    #[test]
+    fn cached_slices_follow_character_indices() {
+        for text in ["password", "éA🙂İz", "ΟΣοσς", "", "Kẞ"] {
+            let password = Password::new(text);
+            for i in 0..password.len() {
+                for j in i..password.len() {
+                    let token: String = password.chars[i..=j].iter().collect();
+                    let lower: String = password.lower[i..=j].iter().collect();
+                    assert_eq!(password.slice(i, j), token);
+                    assert_eq!(password.token(i, j), token);
+                    assert_eq!(password.lower_slice(i, j), lower);
+                }
+            }
+        }
+    }
 }

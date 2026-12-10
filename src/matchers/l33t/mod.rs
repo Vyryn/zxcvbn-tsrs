@@ -62,10 +62,15 @@ impl Collector<'_> {
         if j == i {
             return;
         }
-        let token = self.password.token(i, j);
+        let token = self.password.slice(i, j);
         // only the matches with an actual substitution, and no single characters: '1' would
         // match 'i' and '4' would match 'a', both very common words with a low rank
-        if to_lower_case(&token) == matched_word {
+        let unchanged = if token.is_ascii() {
+            token.eq_ignore_ascii_case(matched_word)
+        } else {
+            to_lower_case(token) == matched_word
+        };
+        if unchanged {
             return;
         }
         let mut extras = None;
@@ -82,7 +87,7 @@ impl Collector<'_> {
                 }
             }
             let (subs, display) = extras.get_or_insert_with(|| subs(changes)).clone();
-            let mut m = hit_match(self.password, i, j, matched_word.to_string(), hit);
+            let mut m = hit_match(self.password, i, j, matched_word, hit);
             if let MatchPattern::Dictionary(pattern) = &mut m.pattern {
                 pattern.l33t = true;
                 pattern.subs = subs;

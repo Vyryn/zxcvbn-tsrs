@@ -172,11 +172,11 @@ pub(crate) fn hit_match(
     password: &Password,
     i: usize,
     j: usize,
-    matched_word: String,
+    matched_word: &str,
     hit: Hit<'_>,
 ) -> Match {
     let pattern = DictionaryPattern {
-        matched_word,
+        matched_word: matched_word.to_string(),
         rank: hit.rank,
         dictionary_name: hit.dictionary_name.to_string(),
         levenshtein_distance: hit.levenshtein_distance,
@@ -299,23 +299,17 @@ pub(crate) fn matches(password: &Password, context: &Context) -> Vec<Match> {
                 .user_input(user_inputs, depth + 1)
                 .and_then(|u| user_inputs.rank(u, 0));
             if word.is_some() || user_input_rank.is_some() {
-                let matched_word = password.lower_token(i, j);
+                let matched_word = password.lower_slice(i, j);
                 for hit in hits(context, word, user_input_rank) {
-                    matches.push(hit_match(password, i, j, matched_word.clone(), hit));
+                    matches.push(hit_match(password, i, j, matched_word, hit));
                 }
             }
         }
         // the whole password is checked for every dictionary, even if no word starts with it
         if i == 0 && use_levenshtein {
-            let matched_word = password.lower_token(0, length - 1);
+            let matched_word = password.lower_slice(0, length - 1);
             for hit in levenshtein_hits(context, &password.lower) {
-                matches.push(hit_match(
-                    password,
-                    0,
-                    length - 1,
-                    matched_word.clone(),
-                    hit,
-                ));
+                matches.push(hit_match(password, 0, length - 1, matched_word, hit));
             }
         }
     }

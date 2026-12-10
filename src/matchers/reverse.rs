@@ -15,7 +15,7 @@ pub(crate) fn matches(password: &Password, context: &Context) -> Vec<Match> {
             let (i, j) = (last - m.j, last - m.i);
             m.i = i;
             m.j = j;
-            m.token = m.token.chars().rev().collect();
+            m.token = password.token(i, j);
             if let MatchPattern::Dictionary(pattern) = &mut m.pattern {
                 pattern.reversed = true;
             }
