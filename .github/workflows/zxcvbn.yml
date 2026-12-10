@@ -63,9 +63,16 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
-      - name: Version of wasm-bindgen in Cargo.lock
+      # Cargo.lock is not committed, so resolve it here; the CLI must match
+      # the wasm-bindgen crate version exactly.
+      - name: Resolved version of wasm-bindgen
         id: wasm-bindgen
-        run: echo "version=$(cargo pkgid wasm-bindgen | sed 's/.*@//')" >> "$GITHUB_OUTPUT"
+        run: |
+          cargo generate-lockfile
+          version=$(cargo pkgid wasm-bindgen)
+          version=${version##*@}
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-bindgen-cli@${{ steps.wasm-bindgen.outputs.version }}
