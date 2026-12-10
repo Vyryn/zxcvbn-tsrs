@@ -12,6 +12,14 @@ use crate::matching::patterns::BUILT_IN_NAMES;
 /// has the neighbours of its last entry.
 pub type AdjacencyGraph = Vec<(char, Vec<Option<String>>)>;
 
+/// A keyboard layout of the options
+#[derive(Debug, Clone)]
+pub(crate) enum GraphSource {
+    /// Embedded in the crate, parsed by `Zxcvbn::new` without an `AdjacencyGraph` in between
+    Embedded(&'static str),
+    Given(AdjacencyGraph),
+}
+
 /// The guesses each score starts at, and the guesses per second of each attack scenario.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "ser", derive(serde::Deserialize, serde::Serialize))]
@@ -97,7 +105,7 @@ pub fn default_l33t_table() -> Vec<(String, Vec<String>)> {
 pub struct Options {
     pub(crate) matchers: Matchers,
     pub(crate) dictionaries: Vec<(String, Vec<String>)>,
-    pub(crate) graphs: Vec<(String, AdjacencyGraph)>,
+    pub(crate) graphs: Vec<(String, GraphSource)>,
     pub(crate) l33t_table: Vec<(String, Vec<String>)>,
     pub(crate) use_levenshtein_distance: bool,
     pub(crate) levenshtein_threshold: usize,
@@ -141,8 +149,8 @@ impl Options {
     pub fn common() -> Self {
         let mut options =
             Options::new().with_dictionaries(crate::languages::common::dictionaries());
-        for (name, graph) in crate::languages::common::adjacency_graphs() {
-            options = options.with_graph(name, graph);
+        for &(name, text) in crate::languages::common::embedded_graphs() {
+            options = options.with_graph_source(name, GraphSource::Embedded(text));
         }
         options
     }
@@ -215,12 +223,15 @@ impl Options {
     /// `HashMap<char, Vec<Option<String>>>`. A layout with the same name is replaced and keeps
     /// its place.
     pub fn with_graph(
-        mut self,
+        self,
         name: impl Into<String>,
         graph: impl IntoIterator<Item = (char, Vec<Option<String>>)>,
     ) -> Self {
+        self.with_graph_source(name, GraphSource::Given(graph.into_iter().collect()))
+    }
+
+    fn with_graph_source(mut self, name: impl Into<String>, graph: GraphSource) -> Self {
         let name = name.into();
-        let graph: AdjacencyGraph = graph.into_iter().collect();
         match self.graphs.iter_mut().find(|(n, _)| *n == name) {
             Some(entry) => entry.1 = graph,
             None => self.graphs.push((name, graph)),

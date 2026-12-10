@@ -17,23 +17,56 @@ pub fn dictionaries() -> Vec<(String, Vec<String>)> {
 pub fn adjacency_graphs() -> Vec<(String, AdjacencyGraph)> {
     generated::ADJACENCY_GRAPHS
         .iter()
-        .map(|(name, text)| (name.to_string(), parse_graph(text)))
+        .map(|(name, text)| (name.to_string(), parse_graph(text, str::to_owned)))
         .collect()
 }
 
+/// The keyboard layouts as embedded: (name, text for [`parse_graph`]). The options keep them
+/// as they are and a `Zxcvbn` parses them straight into its own form.
+pub(crate) fn embedded_graphs() -> &'static [(&'static str, &'static str)] {
+    generated::ADJACENCY_GRAPHS
+}
+
 /// A layout written as a line per key: the key and its neighbours, tab separated, an empty
-/// field for no neighbour
-fn parse_graph(text: &str) -> AdjacencyGraph {
-    // sized up front, growing them as they fill took most of the time to build the graphs
-    let mut graph = AdjacencyGraph::with_capacity(text.lines().count());
-    for line in text.lines() {
-        let mut fields = line.split('\t');
-        let Some(key) = fields.next().and_then(|key| key.chars().next()) else {
+/// field for no neighbour. Each neighbour is made with `neighbour`.
+pub(crate) fn parse_graph<T>(
+    text: &str,
+    neighbour: impl Fn(&str) -> T,
+) -> Vec<(char, Vec<Option<T>>)> {
+    // one pass over the bytes, faster than str::split for fields of one or two characters. A
+    // tab or a newline is never part of a longer UTF-8 character, so each field is a str.
+    let mut graph = Vec::new();
+    let mut key: Option<char> = None;
+    // every key of a layout has as many directions: the tabs of the first line
+    let directions = text
+        .bytes()
+        .take_while(|&b| b != b'\n')
+        .filter(|&b| b == b'\t')
+        .count();
+    let mut adjacents: Vec<Option<T>> = Vec::with_capacity(directions);
+    let mut start = 0;
+    let ends = text
+        .bytes()
+        .enumerate()
+        .chain(std::iter::once((text.len(), b'\n')));
+    for (end, byte) in ends {
+        if byte != b'\t' && byte != b'\n' {
             continue;
-        };
-        let mut adjacents = Vec::with_capacity(line.matches('\t').count());
-        adjacents.extend(fields.map(|field| (!field.is_empty()).then(|| field.to_string())));
-        graph.push((key, adjacents));
+        }
+        let field = &text[start..end];
+        start = end + 1;
+        match key {
+            None => key = field.chars().next(),
+            Some(_) => adjacents.push((!field.is_empty()).then(|| neighbour(field))),
+        }
+        if byte == b'\n' {
+            if let Some(key) = key.take() {
+                graph.push((
+                    key,
+                    std::mem::replace(&mut adjacents, Vec::with_capacity(directions)),
+                ));
+            }
+        }
     }
     graph
 }

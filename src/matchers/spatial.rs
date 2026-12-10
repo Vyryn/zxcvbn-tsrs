@@ -3,9 +3,10 @@
 use crate::char_map::CharMap;
 use crate::checker::{Context, Zxcvbn};
 use crate::feedback::{Feedback, Suggestion, Warning};
+use crate::languages::common::parse_graph;
 use crate::matching::patterns::SpatialPattern;
 use crate::matching::{Match, MatchPattern, Password};
-use crate::options::AdjacencyGraph;
+use crate::options::GraphSource;
 use crate::scoring::utils::n_ck;
 
 /// A keyboard layout prepared for matching
@@ -21,19 +22,28 @@ pub(crate) struct Graph {
 }
 
 impl Graph {
-    pub fn new(name: &str, graph: &AdjacencyGraph) -> Graph {
+    pub fn new(name: &str, graph: &GraphSource) -> Graph {
+        let graph: Vec<(char, Vec<Option<Vec<char>>>)> = match graph {
+            GraphSource::Embedded(text) => parse_graph(text, |n| n.chars().collect()),
+            GraphSource::Given(graph) => graph
+                .iter()
+                .map(|(key, adjacents)| {
+                    let adjacents = adjacents
+                        .iter()
+                        // an empty neighbour is no neighbour, like in JavaScript
+                        .map(|a| {
+                            a.as_ref()
+                                .filter(|a| !a.is_empty())
+                                .map(|a| a.chars().collect())
+                        })
+                        .collect();
+                    (*key, adjacents)
+                })
+                .collect(),
+        };
         let mut keys: CharMap<Vec<Option<Vec<char>>>> = CharMap::with_capacity(graph.len());
         for (key, adjacents) in graph {
-            let adjacents = adjacents
-                .iter()
-                // an empty neighbour is no neighbour, like in JavaScript
-                .map(|a| {
-                    a.as_ref()
-                        .filter(|a| !a.is_empty())
-                        .map(|a| a.chars().collect())
-                })
-                .collect();
-            keys.insert(*key, adjacents);
+            keys.insert(key, adjacents);
         }
         let degrees: usize = keys
             .values()
