@@ -81,7 +81,7 @@ impl LevenshteinDictionary {
         for group in &mut groups {
             // stable, the entries of a dictionary may come in any order
             let mut order: Vec<usize> = (0..group.ranks.len()).collect();
-            order.sort_by_key(|&index| group.ranks[index]);
+            crate::sort::sort_indices(&mut order, &mut |a, b| group.ranks[a].cmp(&group.ranks[b]));
             group.entries = order
                 .iter()
                 .map(|&index| group.entries[index].clone())
@@ -115,7 +115,7 @@ impl LevenshteinDictionary {
             .iter()
             .filter(|g| difference(g.length) <= threshold)
             .collect();
-        groups.sort_by_key(|g| difference(g.length));
+        crate::sort::sort_by_key(&mut groups, |g| difference(g.length));
         for group in groups {
             // only an entry more common than the one found can replace it
             let found_rank = found.as_ref().map_or(usize::MAX, |f| f.rank);

@@ -173,7 +173,7 @@ fn date_match(password: &Password, i: usize, j: usize, separator: String, dmy: &
 /// '2015_06_04' also contains 15_06_04, 5_06_04 and more: keep the matches that aren't inside
 /// an earlier, longer one
 fn filter_noise(mut matches: Vec<Match>) -> Vec<Match> {
-    matches.sort_by(|a, b| a.i.cmp(&b.i).then(b.j.cmp(&a.j)));
+    crate::sort::sort_by(&mut matches, |a, b| a.i.cmp(&b.i).then(b.j.cmp(&a.j)));
     let mut result = Vec::new();
     let mut max_j: Option<usize> = None;
     for m in matches {

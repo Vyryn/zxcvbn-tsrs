@@ -19,6 +19,7 @@ mod matchers;
 pub mod matching;
 pub mod options;
 mod scoring;
+mod sort;
 pub mod time_estimates;
 pub mod translations;
 

@@ -59,7 +59,7 @@ pub(crate) fn matches(password: &Password, matches: &[Match]) -> Vec<Match> {
         })
         .collect();
     // by start, end, forward before reversed, plain before l33t, better rank first
-    words.sort_by(|(a, pa), (b, pb)| {
+    crate::sort::sort_by(&mut words, |(a, pa), (b, pb)| {
         a.i.cmp(&b.i)
             .then(a.j.cmp(&b.j))
             .then(pa.reversed.cmp(&pb.reversed))

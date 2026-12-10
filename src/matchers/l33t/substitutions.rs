@@ -68,7 +68,9 @@ impl L33tTable {
         }
         for entries in by_first_character.values_mut() {
             // stable, by the length in UTF-16 code units like zxcvbn-ts
-            entries.sort_by_key(|e| std::cmp::Reverse(e.substitution_text.encode_utf16().count()));
+            crate::sort::sort_by_key(entries, |e| {
+                std::cmp::Reverse(e.substitution_text.encode_utf16().count())
+            });
         }
         L33tTable { by_first_character }
     }

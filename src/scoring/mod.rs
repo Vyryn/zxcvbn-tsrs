@@ -309,7 +309,7 @@ pub(crate) fn most_guessable_match_sequence(
         by_end[m.j].push(index);
     }
     for indices in &mut by_end {
-        indices.sort_by_key(|&index| matches[index].i);
+        crate::sort::sort_indices(indices, &mut |a, b| matches[a].i.cmp(&matches[b].i));
     }
 
     let mut search = Search::new(length, &matches, exclude_additive);
