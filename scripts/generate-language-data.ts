@@ -56,15 +56,22 @@ const writeDictionaries = (target: Target, dictionary: Record<string, unknown[]>
   return `/// The dictionaries, in the order of zxcvbn-ts: (name, one word per line)\npub(crate) const DICTIONARIES: &[(&str, &str)] = &[\n${entries.join('\n')}\n];\n`
 }
 
+// Each layout is one string, a line per key: the key and its neighbours, tab separated, with an
+// empty field for no neighbour. A table of Option<&str> took over 10 times the space in a build.
 const writeGraphs = (graphs: Record<string, Record<string, (string | null)[]>>) => {
+  const field = (value: string) => {
+    if (value === '' || /[\t\n]/.test(value)) {
+      throw new Error(`a keyboard key that the graph format can't hold: ${JSON.stringify(value)}`)
+    }
+    return value
+  }
   const lines = Object.entries(graphs).map(([name, graph]) => {
-    const keys = Object.entries(graph).map(([key, adjacents]) => {
-      const list = adjacents.map((a) => (a === null ? 'None' : `Some(${rustString(a)})`)).join(', ')
-      return `        (${rustString(key).replace(/^"(.*)"$/, "'$1'").replace("'\\\"'", "'\"'").replace("'''", "'\\''")}, &[${list}]),`
-    })
-    return `    (\n        ${rustString(name)},\n        &[\n${keys.map((k) => `    ${k}`).join('\n')}\n        ],\n    ),`
+    const text = Object.entries(graph)
+      .map(([key, adjacents]) => [field(key), ...adjacents.map((a) => (a === null ? '' : field(a)))].join('\t'))
+      .join('\n')
+    return `    (${rustString(name)}, ${rustString(text)}),`
   })
-  return `/// The keyboard layouts, in the order of zxcvbn-ts: (name, [(key, neighbours)])\n#[allow(clippy::type_complexity)]\npub(crate) const ADJACENCY_GRAPHS: &[(&str, &[(char, &[Option<&str>])])] = &[\n${lines.join('\n')}\n];\n`
+  return `/// The keyboard layouts, in the order of zxcvbn-ts: (name, a line per key: the key and its\n/// neighbours, tab separated, empty for none)\npub(crate) const ADJACENCY_GRAPHS: &[(&str, &str)] = &[\n${lines.join('\n')}\n];\n`
 }
 
 const writeTranslations = (translations: Record<string, Record<string, unknown>>) => {

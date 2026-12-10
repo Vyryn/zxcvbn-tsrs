@@ -17,17 +17,67 @@ pub fn dictionaries() -> Vec<(String, Vec<String>)> {
 pub fn adjacency_graphs() -> Vec<(String, AdjacencyGraph)> {
     generated::ADJACENCY_GRAPHS
         .iter()
-        .map(|(name, keys)| {
-            let graph = keys
-                .iter()
-                .map(|(key, adjacents)| {
-                    (
-                        *key,
-                        adjacents.iter().map(|a| a.map(str::to_string)).collect(),
-                    )
-                })
-                .collect();
-            (name.to_string(), graph)
-        })
+        .map(|(name, text)| (name.to_string(), parse_graph(text)))
         .collect()
+}
+
+/// A layout written as a line per key: the key and its neighbours, tab separated, an empty
+/// field for no neighbour
+fn parse_graph(text: &str) -> AdjacencyGraph {
+    // sized up front, growing as it is filled doubled the time to build the graphs
+    let mut graph = AdjacencyGraph::with_capacity(text.lines().count());
+    for line in text.lines() {
+        let mut fields = line.split('\t');
+        let Some(key) = fields.next().and_then(|key| key.chars().next()) else {
+            continue;
+        };
+        let mut adjacents = Vec::with_capacity(line.matches('\t').count());
+        adjacents.extend(fields.map(|field| (!field.is_empty()).then(|| field.to_string())));
+        graph.insert(key, adjacents);
+    }
+    graph
+}
+
+#[cfg(test)]
+mod tests {
+    use super::adjacency_graphs;
+
+    #[test]
+    fn qwerty_neighbours() {
+        let graphs = adjacency_graphs();
+        let names: Vec<&str> = graphs.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "azerty",
+                "dvorak",
+                "jcuken",
+                "keypad",
+                "keypadMac",
+                "qwerty",
+                "qwertz"
+            ]
+        );
+        let qwerty = &graphs[5].1;
+        assert_eq!(qwerty.len(), 94);
+        let a: Vec<Option<&str>> = qwerty[&'a'].iter().map(|n| n.as_deref()).collect();
+        assert_eq!(
+            a,
+            [None, Some("qQ"), Some("wW"), Some("sS"), Some("zZ"), None]
+        );
+        let five: Vec<Option<&str>> = graphs[3].1[&'5'].iter().map(|n| n.as_deref()).collect();
+        assert_eq!(
+            five,
+            [
+                Some("4"),
+                Some("7"),
+                Some("8"),
+                Some("9"),
+                Some("6"),
+                Some("3"),
+                Some("2"),
+                Some("1")
+            ]
+        );
+    }
 }
