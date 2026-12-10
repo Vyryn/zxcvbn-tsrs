@@ -24,6 +24,8 @@ pub(crate) struct WordIndex {
     // the range of the words that start with each character, narrowing all words by their
     // first character is the widest search
     first_characters: CharMap<Range>,
+    // Direct ranges for two ASCII characters, built only for large dictionaries.
+    ascii_pairs: Vec<Range>,
 }
 
 impl WordIndex {
@@ -136,6 +138,21 @@ impl WordIndex {
                 .first_characters
                 .get_or_insert_with(first, || (start, end));
         }
+        if index.len() >= 128 {
+            index.ascii_pairs.resize(128 * 128, (0, 0));
+            for w in 0..index.len() {
+                if let [first, second, ..] = index.word(w) {
+                    if first.is_ascii() && second.is_ascii() {
+                        let pair = *first as usize * 128 + *second as usize;
+                        let range = &mut index.ascii_pairs[pair];
+                        if range.1 == 0 {
+                            range.0 = w;
+                        }
+                        range.1 = w + 1;
+                    }
+                }
+            }
+        }
         index
     }
 
@@ -183,6 +200,17 @@ impl WordIndex {
                 None => (range.1, range.1),
             };
             return;
+        }
+        if depth == 1 && c.is_ascii() && !self.ascii_pairs.is_empty() && range.0 < range.1 {
+            if let Some(&first) = self.word(range.0).first() {
+                if first.is_ascii() {
+                    let found = self.ascii_pairs[first as usize * 128 + c as usize];
+                    let start = range.0.max(found.0);
+                    let end = range.1.min(found.1);
+                    *range = (start.min(end), end);
+                    return;
+                }
+            }
         }
         if range.1 - range.0 == 1 {
             if self.key(range.0, depth) != Some(c) {
@@ -384,6 +412,35 @@ mod tests {
                 index.hits(w).collect::<Vec<_>>(),
                 hits.iter().map(|(&d, &r)| (d, r)).collect::<Vec<_>>()
             );
+        }
+    }
+
+    #[test]
+    fn ascii_pair_ranges_keep_all_words() {
+        let words: Vec<String> = (0..200)
+            .map(|n| format!("{n:03}"))
+            .chain(["", "a", "aa", "aé", "éa", "éé"].map(str::to_string))
+            .collect();
+        let index = WordIndex::new(&[("test", words.as_slice())]);
+        assert!(!index.ascii_pairs.is_empty());
+        for word in &words {
+            assert!(index.find(&chars(word)).is_some(), "{word:?}");
+            assert!(index.find(&chars(&format!("{word}."))).is_none());
+        }
+        for first in ['0', '1', '2', 'a', 'é', 'z'] {
+            for second in ['0', '1', '9', 'a', 'é', 'z'] {
+                let prefix = [first, second];
+                let mut range = (0, index.len());
+                index.narrow(&mut range, 0, first);
+                if range.0 < range.1 {
+                    index.narrow(&mut range, 1, second);
+                }
+                let found: Vec<_> = (range.0..range.1).collect();
+                let expected: Vec<_> = (0..index.len())
+                    .filter(|&w| index.word(w).starts_with(&prefix))
+                    .collect();
+                assert_eq!(found, expected, "{prefix:?}");
+            }
         }
     }
 }
