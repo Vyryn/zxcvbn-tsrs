@@ -3,7 +3,9 @@
 pub(crate) mod estimate;
 pub(crate) mod utils;
 
+use std::borrow::Cow;
 use std::fmt::Display;
+use std::sync::OnceLock;
 
 use crate::checker::Zxcvbn;
 use crate::matching::{Match, MatchPattern, Password};
@@ -63,7 +65,6 @@ const BOUND_TOLERANCE: f64 = 1e-9;
 /// instruction (e.g. x86-64 without SSE4.1)
 fn ceil(x: f64) -> f64 {
     // 2^52: from there on every f64 is an integer
-    // NaN fails the test too
     if x.is_nan() || x.abs() >= 4_503_599_627_370_496.0 {
         return x;
     }
@@ -103,6 +104,43 @@ struct Entry {
     total: f64,
 }
 
+/// Numbers of the search that depend on a length only
+#[derive(Debug, Clone)]
+struct Tables {
+    // factorials[n] = n!
+    factorials: Vec<f64>,
+    // additive_penalties[n] = MIN_GUESSES_BEFORE_GROWING_SEQUENCE ^ (n - 1)
+    additive_penalties: Vec<f64>,
+    // bruteforce_guesses[n]: the guesses of a bruteforce match of n characters
+    bruteforce_guesses: Vec<f64>,
+}
+
+/// The size of the tables made once, enough for passwords of the default maximum length
+const SHARED_TABLES_SIZE: usize = 258;
+
+impl Tables {
+    /// The tables for 0 to size - 1
+    fn new(size: usize) -> Tables {
+        let mut factorials = Vec::with_capacity(size);
+        let mut additive_penalties = Vec::with_capacity(size);
+        let mut bruteforce_guesses = Vec::with_capacity(size);
+        factorials.push(1.0);
+        additive_penalties.push(1.0);
+        bruteforce_guesses.push(estimate::bruteforce_guesses(0));
+        for n in 1..size {
+            // the same products, in the same order, as utils::factorial
+            factorials.push(factorials[n - 1] * n as f64);
+            additive_penalties.push(MIN_GUESSES_BEFORE_GROWING_SEQUENCE.powf((n - 1) as f64));
+            bruteforce_guesses.push(estimate::bruteforce_guesses(n));
+        }
+        Tables {
+            factorials,
+            additive_penalties,
+            bruteforce_guesses,
+        }
+    }
+}
+
 struct Search<'a> {
     matches: &'a [Match],
     exclude_additive: bool,
@@ -113,12 +151,7 @@ struct Search<'a> {
     entries: Vec<Option<Entry>>,
     // row_starts[k]: where row k starts in entries; it ends where row k + 1 starts
     row_starts: Vec<usize>,
-    // factorials[n] = n!
-    factorials: Vec<f64>,
-    // additive_penalties[n] = MIN_GUESSES_BEFORE_GROWING_SEQUENCE ^ (n - 1)
-    additive_penalties: Vec<f64>,
-    // bruteforce_guesses[n]: the guesses of a bruteforce match of n characters
-    bruteforce_guesses: Vec<f64>,
+    tables: Cow<'static, Tables>,
     // best_up_to[l]: the fewest total guesses of the sequences ending at end_index with l or
     // fewer matches, infinite if there are none
     best_up_to: Vec<f64>,
@@ -134,18 +167,13 @@ struct Search<'a> {
 
 impl<'a> Search<'a> {
     fn new(length: usize, matches: &'a [Match], exclude_additive: bool) -> Search<'a> {
-        let mut factorials = Vec::with_capacity(length + 2);
-        let mut additive_penalties = Vec::with_capacity(length + 2);
-        let mut bruteforce_guesses = Vec::with_capacity(length + 2);
-        factorials.push(1.0);
-        additive_penalties.push(1.0);
-        bruteforce_guesses.push(estimate::bruteforce_guesses(0));
-        for n in 1..=length + 1 {
-            // the same products, in the same order, as utils::factorial
-            factorials.push(factorials[n - 1] * n as f64);
-            additive_penalties.push(MIN_GUESSES_BEFORE_GROWING_SEQUENCE.powf((n - 1) as f64));
-            bruteforce_guesses.push(estimate::bruteforce_guesses(n));
-        }
+        // the tables of the usual lengths are made once
+        static SHARED: OnceLock<Tables> = OnceLock::new();
+        let tables = if length + 2 <= SHARED_TABLES_SIZE {
+            Cow::Borrowed(SHARED.get_or_init(|| Tables::new(SHARED_TABLES_SIZE)))
+        } else {
+            Cow::Owned(Tables::new(length + 2))
+        };
         let mut row_starts = Vec::with_capacity(length + 1);
         row_starts.push(0);
         let mut start_length_starts = Vec::with_capacity(length + 1);
@@ -155,9 +183,7 @@ impl<'a> Search<'a> {
             exclude_additive,
             entries: Vec::with_capacity(4 * length),
             row_starts,
-            factorials,
-            additive_penalties,
-            bruteforce_guesses,
+            tables,
             best_up_to: vec![0.0; length + 2],
             end_index: 0,
             start_bounds: vec![0.0; length],
@@ -195,8 +221,8 @@ impl<'a> Search<'a> {
     // mean of the match guesses, pi^(1 / n), capped at MIN_GUESSES_BEFORE_GROWING_SEQUENCE.
     // The penalty is that mean to the power n - 1.
     fn additive_penalty(&self, pi: f64, length: usize) -> f64 {
-        if pi >= self.additive_penalties[length + 1] {
-            return self.additive_penalties[length];
+        if pi >= self.tables.additive_penalties[length + 1] {
+            return self.tables.additive_penalties[length];
         }
         pi.powf((length - 1) as f64 / length as f64)
     }
@@ -204,14 +230,22 @@ impl<'a> Search<'a> {
     // considers whether a length-l sequence ending with best is better (fewer guesses) than
     // the sequences found so far, updating the state if so. `pi` is the product of the
     // guesses of the sequence.
+    #[inline(always)]
     fn update(&mut self, best: Best, pi: f64, length: usize) {
-        let end_index = self.end_index;
-        let mut sequence_guesses = self.factorials[length] * pi;
+        let sequence_guesses = self.tables.factorials[length] * pi;
         // the penalty only adds to the guesses, so a sequence that is no better without it is
         // rejected below anyway. An infinite one is left to the check for infinite ones.
         if sequence_guesses < f64::INFINITY && self.best_up_to[length] <= sequence_guesses {
             return;
         }
+        self.update_with_penalty(best, pi, length, sequence_guesses);
+    }
+
+    // update, for the candidates the guesses without the penalty don't rule out
+    #[inline(never)]
+    fn update_with_penalty(&mut self, best: Best, pi: f64, length: usize, guesses: f64) {
+        let end_index = self.end_index;
+        let mut sequence_guesses = guesses;
         if !self.exclude_additive {
             sequence_guesses += ceil(self.additive_penalty(pi, length));
         }
@@ -259,18 +293,23 @@ impl<'a> Search<'a> {
             if let Some(entry) = self.entries[row.start + length] {
                 if !self.is_bruteforce(entry.best) {
                     self.start_lengths.push(length);
-                    bound = bound.min((self.factorials[length + 1] * entry.product).log10());
+                    bound = bound.min(self.tables.factorials[length + 1] * entry.product);
                 }
             }
         }
-        self.start_bounds[i] = bound - i as f64;
+        // the lowest log10 is the log10 of the lowest
+        self.start_bounds[i] = bound.log10() - i as f64;
         self.start_length_starts.push(self.start_lengths.len());
     }
 
     // evaluates the bruteforce matches ending at k
     fn bruteforce_update(&mut self, k: usize) {
         // a single bruteforce match spanning the whole prefix
-        self.update(Best::Bruteforce(0), self.bruteforce_guesses[k + 1], 1);
+        self.update(
+            Best::Bruteforce(0),
+            self.tables.bruteforce_guesses[k + 1],
+            1,
+        );
 
         // every candidate below has a length of 2 or more, so update rejects it unless it
         // beats the best length 1 and 2 sequences. A start whose bound doesn't is skipped.
@@ -279,7 +318,7 @@ impl<'a> Search<'a> {
             if self.start_bounds[i] >= skip_from {
                 continue;
             }
-            let guesses = self.bruteforce_guesses[k - i + 1];
+            let guesses = self.tables.bruteforce_guesses[k - i + 1];
             for index in self.start_length_starts[i]..self.start_length_starts[i + 1] {
                 let length = self.start_lengths[index];
                 let pi = guesses * self.product(i - 1, length);

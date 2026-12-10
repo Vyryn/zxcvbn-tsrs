@@ -132,7 +132,8 @@ fn character_offsets(text: &str) -> Vec<usize> {
 /// The order matters: of two match sequences with the same guesses, the search keeps the one
 /// it found first.
 pub(crate) fn omnimatch(password: &Password, context: &Context) -> Vec<Match> {
-    let mut matches = Vec::new();
+    // room for the matches of most passwords, so they are moved once
+    let mut matches = Vec::with_capacity(64);
     matches.extend(matchers::date::matches(password, context));
     matches.extend(matchers::dictionary::matches(password, context));
     matches.extend(matchers::l33t::matches(password, context));
