@@ -8,94 +8,73 @@ on:
     branches:
       - master
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
-  clippy-rustfmt:
+  lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v2
-
-      - name: Install stable
-        uses: actions-rs/toolchain@v1
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          profile: minimal
-          toolchain: stable
-          override: true
           components: clippy, rustfmt
-
-      - name: Run rustfmt
-        uses: actions-rs/cargo@v1
-        with:
-          command: fmt
-          args: -- --check --verbose
-
-      - name: Lint
-        uses: actions-rs/clippy-check@v1
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          args: --all-features --tests --benches
-          name: lint
-
-  build:
-    strategy:
-      matrix:
-        platform: [ubuntu-latest, windows-latest]
-
-    runs-on: ${{ matrix.platform }}
-
-    steps:
-      - uses: actions/checkout@v2
-
-      - name: Install stable
-        uses: actions-rs/toolchain@v1
-        with:
-          profile: minimal
-          toolchain: stable
-          override: true
-
-      - name: Build (default features)
-        run: cargo build --tests --benches
-
-      - name: Run tests (default features)
-        run: cargo test
-
-      - name: Build (default features)
-        run: cargo build --tests --benches
-
-      - name: Run tests (all features)
-        run: cargo test --all-features
-
-      - name: Generate docs
-        run: cargo doc --all-features --no-deps
-
-  build-wasm:
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v2
-
-      - name: Install stable
-        uses: actions-rs/toolchain@v1
-        with:
-          profile: minimal
-          toolchain: stable
-          override: true
-          target: wasm32-unknown-unknown
-
-      - name: Install wasm-pack
-        uses: jetli/wasm-pack-action@v0.3.0
-        with:
-          version: "latest"
-
-      - name: Build (wasm, default features)
-        run: cargo build --target wasm32-unknown-unknown --tests --benches
-
-      - name: Run tests (wasm, default features)
-        run: wasm-pack test --node
-
-      - name: Build (wasm, default features)
-        run: cargo build --target wasm32-unknown-unknown --tests --benches
-
-      - name: Run tests (wasm, all features)
+      - uses: Swatinem/rust-cache@v2
+      - name: Rustfmt
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - name: Docs
+        run: cargo doc --workspace --all-features --no-deps
         env:
-          ALL_WASM_BINDGEN_FEATURES: "default,ser,builder"
-        run: wasm-pack test --node --features $ALL_WASM_BINDGEN_FEATURES
+          RUSTDOCFLAGS: -D warnings
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # the parity test against the zxcvbn-ts fixtures (a few thousand cases, seconds) runs with
+      # the tests of the workspace; the deep check of parity/deep.sh takes far too long for CI
+      - name: Test
+        run: cargo test --workspace
+      - name: Test (all features)
+        run: cargo test --workspace --all-features
+
+  msrv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.88
+      - uses: Swatinem/rust-cache@v2
+      - name: Check the published crates on the minimum Rust version
+        run: cargo check --workspace --exclude zxcvbn-tsrs-parity --all-features
+
+  wasm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Version of wasm-bindgen in Cargo.lock
+        id: wasm-bindgen
+        run: echo "version=$(cargo pkgid wasm-bindgen | sed 's/.*@//')" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@${{ steps.wasm-bindgen.outputs.version }}
+      - name: Build
+        run: cargo build --workspace --exclude zxcvbn-tsrs-parity --target wasm32-unknown-unknown
+      - name: Build (custom_wasm_env)
+        run: cargo build -p zxcvbn-tsrs --target wasm32-unknown-unknown --features custom_wasm_env
+      # the parity crate has no wasm tests, the runner fails a binary without any
+      - name: Test under Node
+        run: cargo test -p zxcvbn-tsrs --target wasm32-unknown-unknown --lib
+        env:
+          CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER: wasm-bindgen-test-runner
