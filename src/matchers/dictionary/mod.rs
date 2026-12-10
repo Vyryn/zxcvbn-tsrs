@@ -21,6 +21,7 @@ use crate::scoring::utils::to_lower_case;
 pub(crate) const USER_INPUTS: &str = "userInputs";
 
 /// A dictionary name is `name` or `name-<suffix>`, e.g. "diceware-common" is a diceware list
+#[inline]
 pub(crate) fn is_dictionary_named(dictionary_name: &str, name: &str) -> bool {
     dictionary_name.starts_with(name)
         && (dictionary_name.len() == name.len() || dictionary_name.as_bytes()[name.len()] == b'-')

@@ -13,27 +13,34 @@ fn is_alpha(c: char) -> bool {
 
 /// How many ways the word can be capitalized like it is
 pub(crate) fn uppercase_variations(word: &str) -> f64 {
-    // only letters count, so capitalizing the first letter of "1password" isn't rewarded
-    let cleaned: Vec<char> = word.chars().filter(|&c| is_alpha(c)).collect();
-    let cleaned_text: String = cleaned.iter().collect();
-    let all_lower_inverted = !cleaned.is_empty() && !cleaned.iter().any(|&c| is_upper(c));
-    if all_lower_inverted || js_to_lower_case(&cleaned_text) == cleaned_text {
+    // Only the letters used by the upstream capitalization regex count. Count them
+    // directly instead of allocating a filtered character vector and its String.
+    let mut n = 0;
+    let mut upper = 0;
+    let mut lower = 0;
+    let mut first_upper = false;
+    let mut last_upper = false;
+    let mut changes_case = false;
+    for c in word.chars().filter(|&c| is_alpha(c)) {
+        let uppercase = is_upper(c);
+        if n == 0 {
+            first_upper = uppercase;
+        }
+        last_upper = uppercase;
+        n += 1;
+        upper += usize::from(uppercase);
+        lower += usize::from(is_lower(c));
+        // Some characters in the regex's uppercase range, such as 'ß' and '×',
+        // have no lowercase mapping. The upstream lowercase equality test wins.
+        changes_case |= c.is_ascii_uppercase() || ('À'..='Þ').contains(&c) && c != '×';
+    }
+    if upper == 0 || !changes_case {
         return 1.0;
     }
-    // a capitalized word is the most common capitalization, so it only doubles the guesses.
-    // All caps and the last letter capitalized are common enough too.
-    let n = cleaned.len();
-    let start_upper = n >= 2 && is_upper(cleaned[0]) && !cleaned[1..].iter().any(|&c| is_upper(c));
-    let end_upper =
-        n >= 2 && is_upper(cleaned[n - 1]) && !cleaned[..n - 1].iter().any(|&c| is_upper(c));
-    let all_upper_inverted = n >= 1 && !cleaned.iter().any(|&c| is_lower(c));
-    if start_upper || end_upper || all_upper_inverted {
+    // First-letter, last-letter and all-uppercase forms only double the guesses.
+    if n >= 2 && upper == 1 && (first_upper || last_upper) || lower == 0 {
         return 2.0;
     }
-    // otherwise the ways to capitalize U+L letters with U or fewer uppercase ones, or with L
-    // or fewer lowercase ones if there are more uppercase letters (e.g. PASSwORD)
-    let upper = cleaned.iter().filter(|&&c| is_upper(c)).count();
-    let lower = cleaned.iter().filter(|&&c| is_lower(c)).count();
     let mut variations = 0.0;
     for i in 1..=upper.min(lower) {
         variations += n_ck(upper + lower, i);
@@ -111,6 +118,15 @@ mod tests {
             ("aBCDEf", n_ck(6, 1) + n_ck(6, 2)),
             ("ABCdef", n_ck(6, 1) + n_ck(6, 2) + n_ck(6, 3)),
             ("1Password", 2.0),
+            ("¿×ß", 1.0),
+            ("Àbc", 2.0),
+            ("abÞ", 2.0),
+            ("aÀb", 3.0),
+            ("ßA", 3.0),
+            ("¿A", 2.0),
+            ("a¿A", 3.0),
+            ("a×A", 3.0),
+            ("ſKİΣ", 1.0),
         ] {
             assert_eq!(uppercase_variations(word), variations, "{word}");
         }
