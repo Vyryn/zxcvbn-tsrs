@@ -63,7 +63,8 @@ const BOUND_TOLERANCE: f64 = 1e-9;
 /// instruction (e.g. x86-64 without SSE4.1)
 fn ceil(x: f64) -> f64 {
     // 2^52: from there on every f64 is an integer
-    if !(x.abs() < 4_503_599_627_370_496.0) {
+    // NaN fails the test too
+    if x.is_nan() || x.abs() >= 4_503_599_627_370_496.0 {
         return x;
     }
     let truncated = x as i64 as f64;
