@@ -118,6 +118,12 @@ The crate builds for `wasm32-unknown-unknown`. In a browser or a worker it reads
 JavaScript. For another runtime, the `custom_wasm_env` feature imports the time from the host
 instead: a function `unix_time_milliseconds_imported() -> u64` in the module `zxcvbn`.
 
+## Contributing
+
+Questions, bugs (security ones too) and ideas go in the
+[issues](https://github.com/Vyryn/zxcvbn-tsrs/issues), see
+[CONTRIBUTING.md](https://github.com/Vyryn/zxcvbn-tsrs/blob/master/CONTRIBUTING.md).
+
 ## License
 
 MIT. The word lists come from zxcvbn-ts: the `NOTICE.md` and `THIRD_PARTY_LICENSES.md` next to them
