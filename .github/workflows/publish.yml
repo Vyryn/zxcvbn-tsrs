@@ -1,0 +1,46 @@
+name: publish
+
+# After the zxcvbn workflow passes on a push to master, publishes the crates whose version isn't on
+# crates.io yet (scripts/publish.sh), the core first: bumping a version is what releases it. A run
+# after a push publishes at most 3; run it by hand on master to publish more, up to `max`.
+on:
+  workflow_run:
+    workflows: [zxcvbn]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      max:
+        description: How many crates to publish at most
+        type: number
+        default: 3
+
+# one publish at a time, a later one waits instead of racing it
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: >-
+      (github.event_name == 'workflow_run'
+        && github.event.workflow_run.conclusion == 'success'
+        && github.event.workflow_run.event == 'push')
+      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master')
+    runs-on: ubuntu-latest
+    # the first release creates 23 crates, crates.io may make it wait between them
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # the commit that passed the tests, not whatever master is now
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Publish the new versions
+        run: scripts/publish.sh
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          MAX_PUBLISH: ${{ inputs.max || 3 }}
