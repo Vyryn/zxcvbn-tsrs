@@ -15,7 +15,6 @@ members = ["languages/*", "parity"]
 default-members = [".", "parity"]
 
 [dependencies]
-fancy-regex = "0.20"
 lazy_static = "1.5"
 time = { version = "0.3" }
 
