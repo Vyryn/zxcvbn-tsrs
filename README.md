@@ -114,50 +114,55 @@ Migrating from the `zxcvbn` crate 3.x: see [MIGRATION.md](https://github.com/Vyr
 
 ## Performance
 
-Under default settings (common + English data), compared with zxcvbn-ts (pinned commit, bundled
-with esbuild and run on Node 24) and the original Rust crate, `zxcvbn` 3.1.2. Medians on an Intel
-i5-12400, Linux, Rust 1.94:
+Under default settings (common + English data), compared with Dropbox's original zxcvbn (npm
+4.4.2, its `dist/zxcvbn.js`), zxcvbn-ts (pinned commit, bundled with esbuild) and the original Rust
+crate, `zxcvbn` 3.1.2. The JavaScript runs on Node 24. Medians on an Intel i5-12400, Linux, Rust
+1.94:
 
-| | zxcvbn-ts | `zxcvbn` 3.1.2 | zxcvbn-tsrs |
-|---|---:|---:|---:|
-| Check the 1,902 passwords of the parity corpus | 204 ms | 213 ms | **44.6 ms** |
-| One typical password (`r0sebudmaelstrom11/20/91aaaa`) | 204 µs | 346 µs | **36 µs** |
-| Worst case: 256 x `!` (a l33t substitution for several letters each) | 9.0 ms | 5.1 ms | **2.3 ms** |
-| First result: load the data, build the checker, one check | 137 ms | **10 ms** | 35 ms |
+| | zxcvbn (Dropbox) | zxcvbn-ts | `zxcvbn` 3.1.2 | zxcvbn-tsrs |
+|---|---:|---:|---:|---:|
+| Check the 1,902 passwords of the parity corpus | 2,494 ms | 201 ms | 211 ms | **45.1 ms** |
+| One typical password (`r0sebudmaelstrom11/20/91aaaa`) | 2,004 µs | 201 µs | 349 µs | **36 µs** |
+| Worst case: 256 x `!` (a l33t substitution for several letters each) | 154 ms | 8.9 ms | 5.3 ms | **2.3 ms** |
+| First result: load the data, build the checker, one check | 43 ms | 119 ms | **10 ms** | 32 ms |
 
-- zxcvbn-tsrs checks passwords 3.9 to 5.7 times faster than zxcvbn-ts and 2.2 to 9.6 times faster
-  than `zxcvbn` 3.1.2, depending on the measure.
-- The first result comes about 4 times sooner than with zxcvbn-ts. `zxcvbn` 3.1.2 starts faster
-  because it loads about 94,000 dictionary words, against about 237,000 for zxcvbn-ts and
-  zxcvbn-tsrs. The checker is built once, then reused for every check.
-- zxcvbn-ts runs its timed checks after a JIT warm-up. Its first-result time includes parsing its
-  bundle, and excludes starting Node.
+- zxcvbn-tsrs checks passwords 55 to 66 times faster than Dropbox's zxcvbn, 3.8 to 5.6 times faster
+  than zxcvbn-ts and 2.3 to 9.7 times faster than `zxcvbn` 3.1.2, depending on the measure.
+- Its first result comes about 1.3 times sooner than with Dropbox's zxcvbn and 3.7 times sooner
+  than with zxcvbn-ts. `zxcvbn` 3.1.2 starts faster because it loads the word lists of Dropbox's
+  zxcvbn, about 94,000 words, against about 237,000 for zxcvbn-ts and zxcvbn-tsrs. The checker is
+  built once, then reused for every check.
+- The JavaScript implementations run their timed checks after a JIT warm-up. Their first-result
+  time includes parsing the bundle, and excludes starting Node.
 
 To reproduce, run `compare/run.sh`. It needs a zxcvbn-ts checkout, see
-[parity/README.md](https://github.com/Vyryn/zxcvbn-tsrs/blob/master/parity/README.md).
+[parity/README.md](https://github.com/Vyryn/zxcvbn-tsrs/blob/master/parity/README.md), and fetches
+Dropbox's zxcvbn with npm.
 
-## Scores compared with the `zxcvbn` crate
+## Scores compared with Dropbox's zxcvbn and the `zxcvbn` crate
 
 zxcvbn-tsrs gives the same score as zxcvbn-ts for all 1,902 passwords of the parity corpus.
-`zxcvbn` 3.1.2 gives the same score for 1,518 of them. For 347 it gives a higher score than
-zxcvbn-ts, which means a weak password can pass as strong, and for 37 it gives a lower one. Most of
-the difference comes from matchers that zxcvbn-ts added: word sequences (days, months, planets,
-the NATO alphabet, numbers), multi-character l33t (`|-|` for h, `|_|` for u, `><` for x), and newer,
-larger word lists.
+Dropbox's zxcvbn gives the same score for 1,521 of them, a higher one for 350 and a lower one for 31.
+`zxcvbn` 3.1.2 gives the same score for 1,518, a higher one for 347 and a lower one for 37. A higher
+score than zxcvbn-ts means a weak password can pass as strong. Most of the difference comes from
+what zxcvbn-ts added: word sequences (days, months, planets, the NATO alphabet, numbers),
+multi-character l33t (`|-|` for h, `|_|` for u, `><` for x), and newer, larger word lists.
 
-| Password | zxcvbn-ts | zxcvbn-tsrs | `zxcvbn` 3.1.2 |
-|---|---|---|---|
-| `mondaytuesdaywednesdaythursdayfriday` | 0 (10^2.98) | 0 (10^2.98) | 4 (10^17.31) |
-| `alpha-bravo-charlie-delta` | 0 (10^2.59) | 0 (10^2.59) | 4 (10^17.73) |
-| `spring summer autumn winter` | 0 (10^2.59) | 0 (10^2.59) | 4 (10^18.06) |
-| `jupiter-saturn-uranus-neptune-pluto` | 1 (10^3.58) | 1 (10^3.58) | 4 (10^25.75) |
-| `fr1day-t\|-\|ur$day` | 0 (10^0.95) | 0 (10^0.95) | 4 (10^13.85) |
-| `h0t3l-g0\|f-f0><7r0t-ec\|-\|o-d3\|ta` | 1 (10^3.58) | 1 (10^3.58) | 4 (10^29.87) |
-| `MAXIM1` | 1 (10^4.57) | 1 (10^4.57) | 0 (10^0.30) |
-| `correcthorsebatterystaple` | 4 (10^13.17) | 4 (10^13.17) | 4 (10^14.44) |
+| Password | zxcvbn-ts | zxcvbn-tsrs | zxcvbn (Dropbox) | `zxcvbn` 3.1.2 |
+|---|---|---|---|---|
+| `mondaytuesdaywednesdaythursdayfriday` | 0 (10^2.98) | 0 (10^2.98) | 4 (10^17.31) | 4 (10^17.31) |
+| `alpha-bravo-charlie-delta` | 0 (10^2.59) | 0 (10^2.59) | 4 (10^17.73) | 4 (10^17.73) |
+| `spring summer autumn winter` | 0 (10^2.59) | 0 (10^2.59) | 4 (10^18.06) | 4 (10^18.06) |
+| `jupiter-saturn-uranus-neptune-pluto` | 1 (10^3.58) | 1 (10^3.58) | 4 (10^25.75) | 4 (10^25.75) |
+| `fr1day-t\|-\|ur$day` | 0 (10^0.95) | 0 (10^0.95) | 4 (10^13.85) | 4 (10^13.85) |
+| `h0t3l-g0\|f-f0><7r0t-ec\|-\|o-d3\|ta` | 1 (10^3.58) | 1 (10^3.58) | 4 (10^29.87) | 4 (10^29.87) |
+| `MAXIM1` | 1 (10^4.57) | 1 (10^4.57) | 1 (10^4.36) | 0 (10^0.30) |
+| `correcthorsebatterystaple` | 4 (10^13.17) | 4 (10^13.17) | 4 (10^14.44) | 4 (10^14.44) |
 
 Each cell is the score (0 to 4) and the estimated guesses. `compare/run.sh` prints these counts;
-`compare/rust/target/release/zxcvbn-compare scores all` lists every password.
+`compare/rust/target/release/zxcvbn-compare scores all` and
+`node compare/ts/bench.js dropbox compare/dropbox/node_modules/zxcvbn/dist/zxcvbn.js scores` list
+every password.
 
 ## WebAssembly
 
