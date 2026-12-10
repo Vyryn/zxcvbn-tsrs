@@ -56,17 +56,49 @@ fn count_substring(text: &str, part: &str) -> usize {
     text.matches(part).count()
 }
 
+/// Counts against a lowercased ASCII token without allocating the lowercase copy.
+fn count_ascii_lowercase(text: &str, part: &str) -> usize {
+    match part.as_bytes() {
+        [] => 0,
+        &[byte] => text
+            .bytes()
+            .filter(|c| c.to_ascii_lowercase() == byte)
+            .count(),
+        bytes => {
+            let mut count = 0;
+            let mut offset = 0;
+            while offset + bytes.len() <= text.len() {
+                if text.as_bytes()[offset..offset + bytes.len()]
+                    .iter()
+                    .zip(bytes)
+                    .all(|(c, expected)| c.to_ascii_lowercase() == *expected)
+                {
+                    count += 1;
+                    offset += bytes.len();
+                } else {
+                    offset += 1;
+                }
+            }
+            count
+        }
+    }
+}
+
 /// How many ways the word can have l33t substitutions like it has
 pub(crate) fn l33t_variations(token: &str, pattern: &DictionaryPattern) -> f64 {
     if !pattern.l33t {
         return 1.0;
     }
     // capitalization doesn't change the l33t variations
-    let token_lower = js_to_lower_case(token);
+    let token_lower = (!token.is_ascii()).then(|| js_to_lower_case(token));
+    let count = |part: &str| match &token_lower {
+        Some(lower) => count_substring(lower, part),
+        None => count_ascii_lowercase(token, part),
+    };
     let mut variations = 1.0;
     for sub in &pattern.subs {
-        let subbed = count_substring(&token_lower, &sub.substitution);
-        let unsubbed = count_substring(&token_lower, &sub.letter);
+        let subbed = count(&sub.substitution);
+        let unsubbed = count(&sub.letter);
         if subbed == 0 || unsubbed == 0 {
             // fully subbed (444) or fully unsubbed (aaa): the attacker tries both
             variations *= 2.0;
@@ -101,6 +133,19 @@ pub(crate) fn guesses(token: &str, pattern: &mut DictionaryPattern) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ascii_l33t_counts_match_lowercase_search() {
+        for token in ["", "P4sSw0rd", "AAAA4", "NNnnNN", "||||", "123", "AaAaA"] {
+            for part in ["", "a", "A", "aa", "AA", "nn", "||", "4", "é", "NNnNNNN"] {
+                assert_eq!(
+                    count_ascii_lowercase(token, part),
+                    count_substring(&js_to_lower_case(token), part),
+                    "{token:?}, {part:?}",
+                );
+            }
+        }
+    }
 
     #[test]
     fn test_uppercase_variations() {
