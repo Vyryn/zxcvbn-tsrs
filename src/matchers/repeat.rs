@@ -28,12 +28,25 @@ fn repetitions(chars: &[char], length: usize) -> usize {
 /// leftmost start, and there the longest repeated string (`greedy`, like `(.+)\1+`) or the
 /// shortest (like `(.+?)\1+`), repeated as often as it is
 fn find(chars: &[char], from: usize, greedy: bool) -> Option<(usize, usize, usize)> {
+    // the first line terminator at or after start, or the end
+    let mut run_end = 0;
     for start in from..chars.len() {
+        if run_end < start || start == from {
+            run_end = start
+                + chars[start..]
+                    .iter()
+                    .position(|&c| is_line_terminator(c))
+                    .unwrap_or(chars.len() - start);
+        }
         let rest = &chars[start..];
         // the repeated string and its repetitions are all '.'
-        let run = rest.iter().take_while(|&&c| !is_line_terminator(c)).count();
+        let run = run_end - start;
         let longest = run / 2;
         let found = |length: usize| {
+            // most lengths fail on the first character
+            if rest[length] != rest[0] {
+                return None;
+            }
             let count = repetitions(&rest[..run], length);
             (count > 1).then_some((start, length, count))
         };

@@ -34,10 +34,14 @@ const WORD_SEQUENCE_LETTER_GAP_OPTIONS: f64 = 26.0;
 
 fn is_word_sequence(dictionary_name: &str) -> bool {
     // none of the names has a '-', so only the part before the first one can be one of them
-    let base = dictionary_name
-        .split_once('-')
-        .map_or(dictionary_name, |(base, _)| base);
-    WORD_SEQUENCE_NAMES.contains(&base)
+    let bytes = dictionary_name.as_bytes();
+    let base = match bytes.iter().position(|&b| b == b'-') {
+        Some(end) => &bytes[..end],
+        None => bytes,
+    };
+    WORD_SEQUENCE_NAMES
+        .iter()
+        .any(|name| name.as_bytes() == base)
 }
 
 #[test]
