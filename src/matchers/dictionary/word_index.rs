@@ -29,31 +29,81 @@ pub(crate) struct WordIndex {
 impl WordIndex {
     /// The index of dictionaries given as (name, words from the most common)
     pub fn new<S: AsRef<str>>(lists: &[(&str, &[S])]) -> WordIndex {
-        let mut entries: Vec<(Vec<char>, u32, usize)> = Vec::new();
+        let size = lists.iter().map(|(_, words)| words.len()).sum();
+        let mut entries: Vec<(u64, &str, u32, usize)> = Vec::with_capacity(size);
+        let mut bytes = 0;
         for (dictionary, (_, words)) in lists.iter().enumerate() {
             for (index, word) in words.iter().enumerate() {
+                let word = word.as_ref();
+                bytes += word.len();
+                let mut prefix = [0; 8];
+                let length = word.len().min(prefix.len());
+                prefix[..length].copy_from_slice(&word.as_bytes()[..length]);
                 entries.push((
-                    word.as_ref().chars().collect(),
+                    u64::from_be_bytes(prefix),
+                    word,
                     dictionary as u32,
                     index + 1,
                 ));
             }
         }
-        // stable: entries with the same word keep the order of the lists. The sort of std, not
-        // crate::sort: sorting every word through indices was 30% slower.
-        entries.sort_by(|a, b| a.0.cmp(&b.0));
+        // UTF-8 and Unicode scalar values have the same lexicographic order. Sort borrowed
+        // strings before decoding, avoiding a temporary character allocation for every word.
+        // A cached byte prefix handles most comparisons without following string pointers.
+        // The dictionary and rank break ties in input order, including duplicate words.
+        if entries.len() < 4096 {
+            entries.sort_unstable();
+        } else {
+            // Four counting passes sort the cached prefixes in linear time. Keep one
+            // initialized scratch buffer and alternate it with entries between passes.
+            let mut scratch = entries.clone();
+            let mut counts = vec![0; 1 << 16];
+            for shift in (0..64).step_by(16) {
+                counts.fill(0);
+                for &(prefix, ..) in &entries {
+                    counts[((prefix >> shift) & 0xffff) as usize] += 1;
+                }
+                let mut offset = 0;
+                for count in &mut counts {
+                    let size = *count;
+                    *count = offset;
+                    offset += size;
+                }
+                for &entry in &entries {
+                    let offset = &mut counts[((entry.0 >> shift) & 0xffff) as usize];
+                    scratch[*offset] = entry;
+                    *offset += 1;
+                }
+                std::mem::swap(&mut entries, &mut scratch);
+            }
+            // Equal prefixes still need the full lexical comparison and input-order ties.
+            let mut start = 0;
+            while start < entries.len() {
+                let mut end = start + 1;
+                while end < entries.len() && entries[end].0 == entries[start].0 {
+                    end += 1;
+                }
+                entries[start..end].sort_unstable();
+                start = end;
+            }
+        }
 
         let mut index = WordIndex {
             dictionary_names: lists.iter().map(|(name, _)| name.to_string()).collect(),
             list_sizes: lists.iter().map(|(_, words)| words.len()).collect(),
-            starts: vec![0],
+            chars: Vec::with_capacity(bytes),
+            starts: Vec::with_capacity(size + 1),
+            hit_start: Vec::with_capacity(size + 1),
+            hit_dictionary: Vec::with_capacity(size),
+            hit_rank: Vec::with_capacity(size),
             ..WordIndex::default()
         };
-        let mut previous: Option<&[char]> = None;
-        for (word, dictionary, rank) in &entries {
-            if previous != Some(word.as_slice()) {
+        index.starts.push(0);
+        let mut previous: Option<&str> = None;
+        for (_, word, dictionary, rank) in &entries {
+            if previous != Some(word) {
                 index.hit_start.push(index.hit_dictionary.len());
-                index.chars.extend_from_slice(word);
+                index.chars.extend(word.chars());
                 index.starts.push(index.chars.len());
                 previous = Some(word);
             } else if index.hit_dictionary.last() == Some(dictionary) {
@@ -65,11 +115,26 @@ impl WordIndex {
             index.hit_rank.push(*rank);
         }
         index.hit_start.push(index.hit_dictionary.len());
+        let mut first_range = None;
         for w in 0..index.len() {
             if let Some(&first) = index.word(w).first() {
-                let range = index.first_characters.get_or_insert_with(first, || (w, w));
-                range.1 = w + 1;
+                match first_range {
+                    Some((character, start)) if character != first => {
+                        index
+                            .first_characters
+                            .get_or_insert_with(character, || (start, w));
+                        first_range = Some((first, w));
+                    }
+                    None => first_range = Some((first, w)),
+                    _ => {}
+                }
             }
+        }
+        if let Some((first, start)) = first_range {
+            let end = index.len();
+            index
+                .first_characters
+                .get_or_insert_with(first, || (start, end));
         }
         index
     }
@@ -261,5 +326,50 @@ mod tests {
         }
         // pass and password
         assert_eq!(range.1 - range.0, 2);
+    }
+
+    #[test]
+    fn construction_preserves_unicode_order_and_duplicate_ranks() {
+        use std::collections::BTreeMap;
+
+        // Include prefixes that split a UTF-8 character at byte eight, embedded NULs,
+        // empty words, and words whose cached byte prefixes are equal.
+        let stems = [
+            "",
+            "a",
+            "a\0",
+            "abcdefgh",
+            "abcdefg😀",
+            "é",
+            "😀",
+            "\u{e000}",
+            "𐀀",
+            "字",
+        ];
+        let mut first: Vec<String> = (0..2500)
+            .map(|i| format!("{}{:03}", stems[i % stems.len()], (i * 37) % 300))
+            .collect();
+        first.extend(["".into(), "a".into(), "a\0".into(), "abcdefgh".into()]);
+        let second: Vec<String> = first.iter().rev().cloned().collect();
+        let lists = [("first", first.as_slice()), ("second", second.as_slice())];
+        let index = WordIndex::new(&lists);
+        let mut expected = BTreeMap::<&str, BTreeMap<usize, usize>>::new();
+        for (dictionary, (_, words)) in lists.iter().enumerate() {
+            for (rank, word) in words.iter().enumerate() {
+                expected
+                    .entry(word)
+                    .or_default()
+                    .insert(dictionary, rank + 1);
+            }
+        }
+        assert_eq!(index.len(), expected.len());
+        for (w, (word, hits)) in expected.iter().enumerate() {
+            assert_eq!(index.word(w), chars(word));
+            assert_eq!(index.find(&chars(word)), Some(w));
+            assert_eq!(
+                index.hits(w).collect::<Vec<_>>(),
+                hits.iter().map(|(&d, &r)| (d, r)).collect::<Vec<_>>()
+            );
+        }
     }
 }

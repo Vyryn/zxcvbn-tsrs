@@ -55,7 +55,10 @@ fn main() {
         .collect();
 
     println!("cold_first_check_ms {:.3}", cold.as_secs_f64() * 1e3);
-    println!("new_english_ms {:.3}", median(new_times).as_secs_f64() * 1e3);
+    println!(
+        "new_english_ms {:.3}",
+        median(new_times).as_secs_f64() * 1e3
+    );
     println!(
         "corpus_check_ms {:.3} ({} passwords)",
         median(check_times).as_secs_f64() * 1e3,
