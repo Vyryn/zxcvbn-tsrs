@@ -15,4 +15,5 @@ if let Some(warning) = entropy.feedback().warning() {
 ```
 
 The data is generated from the `@zxcvbn-ts/language-fr` package (MIT), see
-`data/NOTICE.md` for the sources of the word lists where it has one.
+`data/NOTICE.md` and `data/THIRD_PARTY_LICENSES.md` for the sources and licenses of the word lists
+where it has them.

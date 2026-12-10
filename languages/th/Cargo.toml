@@ -2,6 +2,11 @@
 name = "zxcvbn-tsrs-lang-th"
 description = "The Thai dictionaries and translations of zxcvbn-ts for zxcvbn-tsrs."
 documentation = "https://docs.rs/zxcvbn-tsrs-lang-th"
+repository = "https://github.com/Vyryn/zxcvbn-tsrs"
+homepage = "https://github.com/Vyryn/zxcvbn-tsrs"
+readme = "README.md"
+keywords = ["password", "strength", "zxcvbn", "dictionary", "translation"]
+categories = ["authentication", "localization"]
 license = "MIT"
 version = "0.1.0"
 edition = "2021"

@@ -2,12 +2,17 @@
 authors = ["Josh Holmer <jholmer.in@gmail.com>"]
 description = "A Rust port of zxcvbn-ts, the maintained rewrite of Dropbox's zxcvbn password strength estimator."
 documentation = "https://docs.rs/zxcvbn-tsrs"
+repository = "https://github.com/Vyryn/zxcvbn-tsrs"
+homepage = "https://github.com/Vyryn/zxcvbn-tsrs"
+readme = "README.md"
+keywords = ["password", "strength", "zxcvbn", "security", "wasm"]
+categories = ["authentication", "wasm"]
 license = "MIT"
 name = "zxcvbn-tsrs"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.88"
-exclude = ["languages/", "parity/", "zxcvbn/"]
+exclude = ["/.github/", "/languages/", "/parity/", "/scripts/", "/zxcvbn/"]
 
 [workspace]
 members = ["languages/*", "parity"]
@@ -50,3 +55,6 @@ harness = false
 [[bench]]
 name = "zxcvbn_unicode"
 harness = false
+
+[package.metadata.docs.rs]
+features = ["ser"]

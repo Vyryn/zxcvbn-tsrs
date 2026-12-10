@@ -4,7 +4,7 @@ A Rust port of [zxcvbn-ts](https://github.com/zxcvbn-ts/zxcvbn), the maintained 
 Dropbox's zxcvbn password strength estimator. It started as a fork of
 [zxcvbn-rs](https://github.com/shssoichiro/zxcvbn-rs) and gives the same results as zxcvbn-ts: the same
 guesses, score, feedback and crack times for every password of the parity corpus (see
-[parity/README.md](parity/README.md)).
+[parity/README.md](https://github.com/Vyryn/zxcvbn-tsrs/blob/master/parity/README.md)).
 
 zxcvbn estimates how many guesses an attacker needs for a password by finding the patterns in it:
 common passwords, words, names, l33t speak, keyboard patterns (`qwertyuiop`), repeats (`aaa`),
@@ -110,7 +110,7 @@ of zxcvbn-ts. See the documentation of the
 - A custom matcher can't replace a built-in one by taking its name.
 - The guesses are `f64`, like the numbers of JavaScript.
 
-Migrating from the `zxcvbn` crate 3.x: see [MIGRATION.md](MIGRATION.md).
+Migrating from the `zxcvbn` crate 3.x: see [MIGRATION.md](https://github.com/Vyryn/zxcvbn-tsrs/blob/master/MIGRATION.md).
 
 ## WebAssembly
 
@@ -120,4 +120,5 @@ instead: a function `unix_time_milliseconds_imported() -> u64` in the module `zx
 
 ## License
 
-MIT. The word lists come from zxcvbn-ts, the `NOTICE.md` next to them names their sources.
+MIT. The word lists come from zxcvbn-ts: the `NOTICE.md` and `THIRD_PARTY_LICENSES.md` next to them
+(in `data/`) name their sources and licenses.
