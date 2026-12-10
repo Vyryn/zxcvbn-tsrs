@@ -1,8 +1,7 @@
 //! The password with every possible l33t substitution made, the `getCleanPasswords` of
 //! zxcvbn-ts. The l33t matcher compares those with the dictionaries for the Levenshtein option.
 
-use std::collections::HashMap;
-
+use crate::hasher::FastHashMap;
 use crate::matchers::l33t::walk::Change;
 
 /// A trie of the substitutions of the l33t table
@@ -13,7 +12,7 @@ pub(crate) struct Trie {
 
 #[derive(Debug, Default)]
 struct Node {
-    children: HashMap<char, usize>,
+    children: FastHashMap<char, usize>,
     // the substitution the path to the node spells
     path: String,
     // the letters it stands for, if the path is a substitution

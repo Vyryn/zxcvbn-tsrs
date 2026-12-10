@@ -1,18 +1,18 @@
 //! A map from characters. A `HashMap` compiles its table code anew for each value type; every
-//! `CharMap` shares the one of `HashMap<char, usize>`, which keeps the position of each value.
+//! `CharMap` shares the one of a `HashMap<char, usize>`, which keeps the position of each value.
 
-use std::collections::HashMap;
+use crate::hasher::FastHashMap;
 
 #[derive(Debug, Clone)]
 pub(crate) struct CharMap<V> {
-    positions: HashMap<char, usize>,
+    positions: FastHashMap<char, usize>,
     values: Vec<V>,
 }
 
 impl<V> Default for CharMap<V> {
     fn default() -> Self {
         CharMap {
-            positions: HashMap::new(),
+            positions: FastHashMap::default(),
             values: Vec::new(),
         }
     }
@@ -21,7 +21,7 @@ impl<V> Default for CharMap<V> {
 impl<V> CharMap<V> {
     pub fn with_capacity(capacity: usize) -> Self {
         CharMap {
-            positions: HashMap::with_capacity(capacity),
+            positions: FastHashMap::with_capacity_and_hasher(capacity, Default::default()),
             values: Vec::with_capacity(capacity),
         }
     }

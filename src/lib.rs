@@ -14,6 +14,7 @@ mod checker;
 pub mod custom;
 mod entropy;
 pub mod feedback;
+mod hasher;
 pub mod languages;
 mod matchers;
 /// The matches found in a password

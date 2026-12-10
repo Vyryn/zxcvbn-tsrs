@@ -24,7 +24,7 @@ pub fn adjacency_graphs() -> Vec<(String, AdjacencyGraph)> {
 /// A layout written as a line per key: the key and its neighbours, tab separated, an empty
 /// field for no neighbour
 fn parse_graph(text: &str) -> AdjacencyGraph {
-    // sized up front, growing as it is filled doubled the time to build the graphs
+    // sized up front, growing them as they fill took most of the time to build the graphs
     let mut graph = AdjacencyGraph::with_capacity(text.lines().count());
     for line in text.lines() {
         let mut fields = line.split('\t');
@@ -33,7 +33,7 @@ fn parse_graph(text: &str) -> AdjacencyGraph {
         };
         let mut adjacents = Vec::with_capacity(line.matches('\t').count());
         adjacents.extend(fields.map(|field| (!field.is_empty()).then(|| field.to_string())));
-        graph.insert(key, adjacents);
+        graph.push((key, adjacents));
     }
     graph
 }
@@ -41,6 +41,7 @@ fn parse_graph(text: &str) -> AdjacencyGraph {
 #[cfg(test)]
 mod tests {
     use super::adjacency_graphs;
+    use crate::options::AdjacencyGraph;
 
     #[test]
     fn qwerty_neighbours() {
@@ -60,12 +61,17 @@ mod tests {
         );
         let qwerty = &graphs[5].1;
         assert_eq!(qwerty.len(), 94);
-        let a: Vec<Option<&str>> = qwerty[&'a'].iter().map(|n| n.as_deref()).collect();
+        let neighbours = |graph: &AdjacencyGraph, key: char| -> Vec<Option<String>> {
+            graph.iter().find(|(k, _)| *k == key).unwrap().1.clone()
+        };
+        let a = neighbours(qwerty, 'a');
+        let a: Vec<Option<&str>> = a.iter().map(|n| n.as_deref()).collect();
         assert_eq!(
             a,
             [None, Some("qQ"), Some("wW"), Some("sS"), Some("zZ"), None]
         );
-        let five: Vec<Option<&str>> = graphs[3].1[&'5'].iter().map(|n| n.as_deref()).collect();
+        let five = neighbours(&graphs[3].1, '5');
+        let five: Vec<Option<&str>> = five.iter().map(|n| n.as_deref()).collect();
         assert_eq!(
             five,
             [

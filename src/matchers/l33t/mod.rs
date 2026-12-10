@@ -7,11 +7,10 @@ mod walk;
 pub(crate) use self::substitutions::L33tTable;
 pub(crate) use self::unmunger::Trie;
 
-use std::collections::HashSet;
-
 use self::unmunger::clean_passwords;
 use self::walk::{Change, L33tWalk, L33T_NARROW_BUDGET};
 use crate::checker::Context;
+use crate::hasher::FastHashSet;
 use crate::matchers::dictionary::{hit_match, hits, levenshtein_hits, Hit};
 use crate::matching::patterns::{L33tSubstitution, MatchPattern};
 use crate::matching::{Match, Password};
@@ -42,7 +41,7 @@ struct Collector<'a> {
     password: &'a Password,
     matches: Vec<Match>,
     // (i, j, word, dictionary) of the matches so far
-    seen: HashSet<(usize, usize, String, String)>,
+    seen: FastHashSet<(usize, usize, String, String)>,
 }
 
 impl Collector<'_> {
@@ -54,7 +53,7 @@ impl Collector<'_> {
         matched_word: &str,
         changes: &[Change],
         hits: impl FnOnce() -> Vec<Hit>,
-        seen_words: &mut HashSet<(usize, usize, String, String)>,
+        seen_words: &mut FastHashSet<(usize, usize, String, String)>,
     ) {
         // the same type of set as `seen`, so its code is compiled once
         if !seen_words.insert((i, j, matched_word.to_string(), String::new())) {
@@ -89,12 +88,12 @@ pub(crate) fn matches(password: &Password, context: &Context) -> Vec<Match> {
     let mut collector = Collector {
         password,
         matches: Vec::new(),
-        seen: HashSet::new(),
+        seen: FastHashSet::default(),
     };
     if zxcvbn.options.use_levenshtein_distance && password.len() > 0 {
         // Levenshtein only checks the whole password, so the l33t words close to it are only
         // found with every possible substitution made
-        let mut seen_words = HashSet::new();
+        let mut seen_words = FastHashSet::default();
         let limit = zxcvbn.options.l33t_max_substitutions;
         for subbed in clean_passwords(&password.chars, limit, &zxcvbn.l33t_trie) {
             if subbed.changes.is_empty() {
@@ -119,7 +118,7 @@ pub(crate) fn matches(password: &Password, context: &Context) -> Vec<Match> {
         L33T_NARROW_BUDGET,
     )
     .run();
-    let mut seen_words = HashSet::new();
+    let mut seen_words = FastHashSet::default();
     for word in found {
         collector.add(
             (word.i, word.j),

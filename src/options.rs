@@ -4,13 +4,13 @@ use std::sync::Arc;
 
 use crate::custom::{Matcher, Matchers};
 use crate::matching::patterns::BUILT_IN_NAMES;
-use std::collections::HashMap;
 
 /// A keyboard layout: for each key, its neighbours in a fixed order of directions.
 ///
 /// Each neighbour is the characters of a key, unshifted first, e.g. `"2@"`, or `None` where
-/// there is no key. The position of a neighbour in the list is its direction.
-pub type AdjacencyGraph = HashMap<char, Vec<Option<String>>>;
+/// there is no key. The position of a neighbour in the list is its direction. A key listed twice
+/// has the neighbours of its last entry.
+pub type AdjacencyGraph = Vec<(char, Vec<Option<String>>)>;
 
 /// The guesses each score starts at, and the guesses per second of each attack scenario.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -211,9 +211,16 @@ impl Options {
         self
     }
 
-    /// Adds a keyboard layout. A layout with the same name is replaced and keeps its place.
-    pub fn with_graph(mut self, name: impl Into<String>, graph: AdjacencyGraph) -> Self {
+    /// Adds a keyboard layout: each key with its neighbours, an [`AdjacencyGraph`] or e.g. a
+    /// `HashMap<char, Vec<Option<String>>>`. A layout with the same name is replaced and keeps
+    /// its place.
+    pub fn with_graph(
+        mut self,
+        name: impl Into<String>,
+        graph: impl IntoIterator<Item = (char, Vec<Option<String>>)>,
+    ) -> Self {
         let name = name.into();
+        let graph: AdjacencyGraph = graph.into_iter().collect();
         match self.graphs.iter_mut().find(|(n, _)| *n == name) {
             Some(entry) => entry.1 = graph,
             None => self.graphs.push((name, graph)),
