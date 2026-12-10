@@ -391,13 +391,8 @@ pub(crate) fn most_guessable_match_sequence(
     exclude_additive: bool,
 ) -> GuessCalculation {
     let length = password.len();
-    // the text of the password, and where each character starts in it, to slice tokens from
-    let text: String = password.chars.iter().collect();
-    let mut char_starts: Vec<usize> = text.char_indices().map(|(start, _)| start).collect();
-    char_starts.push(text.len());
-    let token = |i: usize, j: usize| &text[char_starts[i]..char_starts[j + 1]];
     for m in &mut matches {
-        estimate::estimate_guesses(zxcvbn, m, token(m.i, m.j), length);
+        estimate::estimate_guesses(zxcvbn, m, password.slice(m.i, m.j), length);
     }
     // the matches by end index, each sorted by start index, stable for deterministic output:
     // a counting sort by end index, then an insertion sort of each end index by start
@@ -456,7 +451,7 @@ pub(crate) fn most_guessable_match_sequence(
             Best::Match(index) => std::mem::take(&mut matches[index]),
             Best::Bruteforce(i) => {
                 let mut m = Match::new(password, i, k, MatchPattern::BruteForce);
-                estimate::estimate_guesses(zxcvbn, &mut m, token(i, k), length);
+                estimate::estimate_guesses(zxcvbn, &mut m, password.slice(i, k), length);
                 m
             }
         })
