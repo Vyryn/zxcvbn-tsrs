@@ -3,7 +3,6 @@ authors = ["Josh Holmer", "Vyryn"]
 description = "A Rust port of zxcvbn-ts, the maintained rewrite of Dropbox's zxcvbn password strength estimator."
 documentation = "https://docs.rs/zxcvbn-tsrs"
 repository = "https://github.com/Vyryn/zxcvbn-tsrs"
-homepage = "https://github.com/Vyryn/zxcvbn-tsrs"
 readme = "README.md"
 keywords = ["password", "strength", "zxcvbn", "security", "wasm"]
 categories = ["authentication", "wasm"]

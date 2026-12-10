@@ -4,7 +4,6 @@ authors = ["Vyryn"]
 description = "The European Spanish dictionaries and translations of zxcvbn-ts for zxcvbn-tsrs."
 documentation = "https://docs.rs/zxcvbn-tsrs-lang-es-es"
 repository = "https://github.com/Vyryn/zxcvbn-tsrs"
-homepage = "https://github.com/Vyryn/zxcvbn-tsrs"
 readme = "README.md"
 keywords = ["password", "strength", "zxcvbn", "dictionary", "translation"]
 categories = ["authentication", "localization"]

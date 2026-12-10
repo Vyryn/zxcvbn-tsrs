@@ -127,7 +127,6 @@ authors = ["Vyryn"]
 description = "The ${name} dictionaries and translations of zxcvbn-ts for zxcvbn-tsrs."
 documentation = "https://docs.rs/${crate}"
 repository = "${REPOSITORY}"
-homepage = "${REPOSITORY}"
 readme = "README.md"
 keywords = ["password", "strength", "zxcvbn", "dictionary", "translation"]
 categories = ["authentication", "localization"]
