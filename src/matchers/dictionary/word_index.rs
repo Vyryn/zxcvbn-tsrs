@@ -4,6 +4,7 @@
 //! a prefix one character at a time and stop as soon as no word starts with it.
 
 use crate::char_map::CharMap;
+use std::sync::Arc;
 
 /// A range of word indices, `[start, end)`
 pub(crate) type Range = (usize, usize);
@@ -18,7 +19,7 @@ pub(crate) struct WordIndex {
     // index into dictionary_names, ascending within the hits of a word
     hit_dictionary: Vec<u32>,
     hit_rank: Vec<usize>,
-    pub dictionary_names: Vec<String>,
+    pub dictionary_names: Vec<Arc<str>>,
     // the number of words listed per dictionary, the highest rank each can have
     list_sizes: Vec<usize>,
     // the range of the words that start with each character, narrowing all words by their
@@ -91,7 +92,7 @@ impl WordIndex {
         }
 
         let mut index = WordIndex {
-            dictionary_names: lists.iter().map(|(name, _)| name.to_string()).collect(),
+            dictionary_names: lists.iter().map(|(name, _)| Arc::from(*name)).collect(),
             list_sizes: lists.iter().map(|(_, words)| words.len()).collect(),
             chars: Vec::with_capacity(bytes),
             starts: Vec::with_capacity(size + 1),

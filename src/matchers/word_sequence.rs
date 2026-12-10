@@ -136,9 +136,9 @@ fn sequence_match(password: &Password, sequence: &[(&Match, &DictionaryPattern)]
         .all(|pair| pair[1].1.rank >= pair[0].1.rank);
     // the dictionary most of the words are from, the first to get there
     let mut counts: Vec<(&str, usize)> = Vec::new();
-    let mut most_common = (sequence[0].1.dictionary_name.as_str(), 0);
+    let mut most_common = (sequence[0].1.dictionary_name.as_ref(), 0);
     for (_, pattern) in sequence {
-        let name = pattern.dictionary_name.as_str();
+        let name = pattern.dictionary_name.as_ref();
         let count = match counts.iter_mut().find(|(n, _)| *n == name) {
             Some(entry) => {
                 entry.1 += 1;

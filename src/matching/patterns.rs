@@ -2,6 +2,7 @@
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// The pattern of a match and the details of what was matched
 ///
@@ -83,7 +84,7 @@ pub struct DictionaryPattern {
     /// The rank of the word in the dictionary, from 1 for the most common word
     pub rank: usize,
     /// The name of the dictionary, e.g. "passwords-common" or "userInputs"
-    pub dictionary_name: String,
+    pub dictionary_name: Arc<str>,
     /// The word is reversed in the password
     pub reversed: bool,
     /// The word is in the password with l33t substitutions

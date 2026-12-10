@@ -24,7 +24,7 @@ wasm-bindgen = "0.2"
 [dependencies.serde]
 optional = true
 version = "1"
-features = ["derive"]
+features = ["derive", "rc"]
 
 [dev-dependencies]
 quickcheck = "1.0.0"

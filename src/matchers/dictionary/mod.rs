@@ -9,7 +9,7 @@ pub(crate) use self::feedback::feedback;
 pub(crate) use self::scoring::guesses;
 
 use std::borrow::Cow;
-use std::sync::OnceLock;
+use std::sync::{Arc, LazyLock, OnceLock};
 
 use self::levenshtein::LevenshteinDictionary;
 use self::word_index::{WordIndex, WordRanges};
@@ -19,6 +19,11 @@ use crate::matching::{Match, MatchPattern, Password};
 use crate::scoring::utils::to_lower_case;
 
 pub(crate) const USER_INPUTS: &str = "userInputs";
+
+fn user_inputs_name() -> &'static Arc<str> {
+    static NAME: LazyLock<Arc<str>> = LazyLock::new(|| Arc::from(USER_INPUTS));
+    &NAME
+}
 
 /// A dictionary name is `name` or `name-<suffix>`, e.g. "diceware-common" is a diceware list
 #[inline]
@@ -120,7 +125,7 @@ impl UserInputs {
 /// A dictionary a word is in, and its rank there
 #[derive(Debug, Clone)]
 pub(crate) struct Hit<'a> {
-    pub dictionary_name: &'a str,
+    pub dictionary_name: &'a Arc<str>,
     // Static entries can be retained by results without copying each matched word.
     borrowed_word: Option<&'static str>,
     pub rank: usize,
@@ -129,7 +134,7 @@ pub(crate) struct Hit<'a> {
 }
 
 impl<'a> Hit<'a> {
-    fn new(dictionary_name: &'a str, rank: usize) -> Hit<'a> {
+    fn new(dictionary_name: &'a Arc<str>, rank: usize) -> Hit<'a> {
         Hit {
             dictionary_name,
             borrowed_word: None,
@@ -161,7 +166,9 @@ pub(crate) fn hits<'a>(
             if next.is_some_and(|(dictionary, _)| dictionary == position) {
                 next = indexed.next();
             }
-            return remaining.take().map(|rank| Hit::new(USER_INPUTS, rank));
+            return remaining
+                .take()
+                .map(|rank| Hit::new(user_inputs_name(), rank));
         }
         let (dictionary, rank) = next?;
         next = indexed.next();
@@ -187,10 +194,16 @@ pub(crate) fn hit_match(
             .map(Cow::Borrowed)
             .unwrap_or_else(|| Cow::Owned(matched_word.to_string())),
         rank: hit.rank,
-        dictionary_name: hit.dictionary_name.to_string(),
+        dictionary_name: Arc::clone(hit.dictionary_name),
         levenshtein_distance: hit.levenshtein_distance,
         levenshtein_distance_entry: hit.levenshtein_distance_entry,
-        ..DictionaryPattern::default()
+        reversed: false,
+        l33t: false,
+        subs: Vec::new(),
+        sub_display: None,
+        base_guesses: 0.0,
+        uppercase_variations: 0.0,
+        l33t_variations: 0.0,
     };
     Match::new(password, i, j, MatchPattern::Dictionary(pattern))
 }
@@ -202,7 +215,7 @@ pub(crate) fn levenshtein_hits<'a>(context: &Context<'a>, password: &[char]) -> 
     let dictionaries = &context.zxcvbn.dictionaries;
     let threshold = options.levenshtein_threshold;
     let mut hits = Vec::new();
-    let mut add_hit = |name: &'a str,
+    let mut add_hit = |name: &'a Arc<str>,
                        dictionary: &LevenshteinDictionary,
                        rank: Option<usize>,
                        max_word_size: usize| {
@@ -236,10 +249,10 @@ pub(crate) fn levenshtein_hits<'a>(context: &Context<'a>, password: &[char]) -> 
             let (levenshtein, rank) = user_inputs_levenshtein(context, password);
             let options_max = names
                 .iter()
-                .position(|n| n == USER_INPUTS)
+                .position(|n| n.as_ref() == USER_INPUTS)
                 .map_or(0, |d| dictionaries.max_word_sizes[d]);
             let max_word_size = context.user_inputs.max_word_size.max(options_max);
-            add_hit(USER_INPUTS, &levenshtein, rank, max_word_size);
+            add_hit(user_inputs_name(), &levenshtein, rank, max_word_size);
         } else if dictionary < names.len() {
             let name = &names[dictionary];
             add_hit(
@@ -269,7 +282,7 @@ fn user_inputs_levenshtein(
         .index
         .dictionary_names
         .iter()
-        .position(|n| n == USER_INPUTS);
+        .position(|n| n.as_ref() == USER_INPUTS);
     if let Some(options) = options {
         let mut seen: Vec<String> = entries.iter().map(|(entry, _)| entry.clone()).collect();
         seen.sort_unstable();
