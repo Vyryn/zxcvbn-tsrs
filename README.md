@@ -112,6 +112,53 @@ of zxcvbn-ts. See the documentation of the
 
 Migrating from the `zxcvbn` crate 3.x: see [MIGRATION.md](https://github.com/Vyryn/zxcvbn-tsrs/blob/master/MIGRATION.md).
 
+## Performance
+
+Under default settings (common + English data), compared with zxcvbn-ts (pinned commit, bundled
+with esbuild and run on Node 24) and the original Rust crate, `zxcvbn` 3.1.2. Medians on an Intel
+i5-12400, Linux, Rust 1.94:
+
+| | zxcvbn-ts | `zxcvbn` 3.1.2 | zxcvbn-tsrs |
+|---|---:|---:|---:|
+| Check the 1,902 passwords of the parity corpus | 204 ms | 213 ms | **44.6 ms** |
+| One typical password (`r0sebudmaelstrom11/20/91aaaa`) | 204 µs | 346 µs | **36 µs** |
+| Worst case: 256 x `!` (a l33t substitution for several letters each) | 9.0 ms | 5.1 ms | **2.3 ms** |
+| First result: load the data, build the checker, one check | 137 ms | **10 ms** | 35 ms |
+
+- zxcvbn-tsrs checks passwords 3.9 to 5.7 times faster than zxcvbn-ts and 2.2 to 9.6 times faster
+  than `zxcvbn` 3.1.2, depending on the measure.
+- The first result comes about 4 times sooner than with zxcvbn-ts. `zxcvbn` 3.1.2 starts faster
+  because it loads about 94,000 dictionary words, against about 237,000 for zxcvbn-ts and
+  zxcvbn-tsrs. The checker is built once, then reused for every check.
+- zxcvbn-ts runs its timed checks after a JIT warm-up. Its first-result time includes parsing its
+  bundle, and excludes starting Node.
+
+To reproduce, run `compare/run.sh`. It needs a zxcvbn-ts checkout, see
+[parity/README.md](https://github.com/Vyryn/zxcvbn-tsrs/blob/master/parity/README.md).
+
+## Scores compared with the `zxcvbn` crate
+
+zxcvbn-tsrs gives the same score as zxcvbn-ts for all 1,902 passwords of the parity corpus.
+`zxcvbn` 3.1.2 gives the same score for 1,518 of them. For 347 it gives a higher score than
+zxcvbn-ts, which means a weak password can pass as strong, and for 37 it gives a lower one. Most of
+the difference comes from matchers that zxcvbn-ts added: word sequences (days, months, planets,
+the NATO alphabet, numbers), multi-character l33t (`|-|` for h, `|_|` for u, `><` for x), and newer,
+larger word lists.
+
+| Password | zxcvbn-ts | zxcvbn-tsrs | `zxcvbn` 3.1.2 |
+|---|---|---|---|
+| `mondaytuesdaywednesdaythursdayfriday` | 0 (10^2.98) | 0 (10^2.98) | 4 (10^17.31) |
+| `alpha-bravo-charlie-delta` | 0 (10^2.59) | 0 (10^2.59) | 4 (10^17.73) |
+| `spring summer autumn winter` | 0 (10^2.59) | 0 (10^2.59) | 4 (10^18.06) |
+| `jupiter-saturn-uranus-neptune-pluto` | 1 (10^3.58) | 1 (10^3.58) | 4 (10^25.75) |
+| `fr1day-t\|-\|ur$day` | 0 (10^0.95) | 0 (10^0.95) | 4 (10^13.85) |
+| `h0t3l-g0\|f-f0><7r0t-ec\|-\|o-d3\|ta` | 1 (10^3.58) | 1 (10^3.58) | 4 (10^29.87) |
+| `MAXIM1` | 1 (10^4.57) | 1 (10^4.57) | 0 (10^0.30) |
+| `correcthorsebatterystaple` | 4 (10^13.17) | 4 (10^13.17) | 4 (10^14.44) |
+
+Each cell is the score (0 to 4) and the estimated guesses. `compare/run.sh` prints these counts;
+`compare/rust/target/release/zxcvbn-compare scores all` lists every password.
+
 ## WebAssembly
 
 The crate builds for `wasm32-unknown-unknown`. In a browser or a worker it reads the time from

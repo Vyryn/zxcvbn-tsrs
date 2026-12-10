@@ -1,0 +1,16 @@
+[package]
+name = "zxcvbn-compare"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# not a member of the zxcvbn-tsrs workspace
+[workspace]
+
+[dependencies]
+zxcvbn_og = { package = "zxcvbn", version = "=3.1.2" }
+zxcvbn-tsrs = { path = "../.." }
+serde_json = "1"
+
+[profile.release]
+debug = false

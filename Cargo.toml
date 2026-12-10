@@ -11,7 +11,7 @@ name = "zxcvbn-tsrs"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.88"
-exclude = ["/.github/", "/languages/", "/parity/", "/scripts/", "/zxcvbn/"]
+exclude = ["/.github/", "/compare/", "/languages/", "/parity/", "/scripts/", "/zxcvbn/"]
 
 [workspace]
 members = ["languages/*", "parity"]
