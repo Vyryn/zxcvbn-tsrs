@@ -74,7 +74,8 @@ impl Collector<'_> {
             return;
         }
         let mut extras = None;
-        for hit in hits() {
+        let mut hits = hits().into_iter().peekable();
+        while let Some(hit) = hits.next() {
             if let Some(seen) = &mut self.seen {
                 let key = (
                     i,
@@ -86,7 +87,11 @@ impl Collector<'_> {
                     continue;
                 }
             }
-            let (subs, display) = extras.get_or_insert_with(|| subs(changes)).clone();
+            let (subs, display) = if hits.peek().is_none() {
+                extras.take().unwrap_or_else(|| subs(changes))
+            } else {
+                extras.get_or_insert_with(|| subs(changes)).clone()
+            };
             let mut m = hit_match(self.password, i, j, matched_word, hit);
             if let MatchPattern::Dictionary(pattern) = &mut m.pattern {
                 pattern.l33t = true;
@@ -139,7 +144,15 @@ pub(crate) fn matches(password: &Password, context: &Context) -> Vec<Match> {
     )
     .run();
     for word in found {
-        collector.add((word.i, word.j), &word.matched_word, &word.changes, || {
+        // The index retains the original ranks, so the dictionary text is already
+        // available in the options or the user inputs. No character-to-String copy.
+        let matched_word = if let Some(w) = word.word {
+            let (dictionary, rank) = zxcvbn.dictionaries.index.hits(w).next().unwrap();
+            zxcvbn.options.dictionaries[dictionary].1[rank - 1].as_ref()
+        } else {
+            context.user_inputs.words[word.user_input_rank.unwrap() - 1].as_str()
+        };
+        collector.add((word.i, word.j), matched_word, &word.changes, || {
             hits(context, word.word, word.user_input_rank)
         });
     }

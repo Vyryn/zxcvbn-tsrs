@@ -28,8 +28,6 @@ pub(crate) struct Change<'a> {
 pub(crate) struct L33tWord<'a> {
     pub i: usize,
     pub j: usize,
-    /// The word password[i..=j] stands for with the changes
-    pub matched_word: String,
     /// Its index in the word index
     pub word: Option<usize>,
     /// Its rank among the user inputs
@@ -188,14 +186,9 @@ impl<'a> L33tWalk<'a> {
             if !self.seen.insert((self.start, position, word, user_input)) {
                 return;
             }
-            let matched_word = match word {
-                Some(w) => self.index.word(w).iter().collect(),
-                None => self.user_inputs.word(user_input.unwrap()).iter().collect(),
-            };
             self.found.push(L33tWord {
                 i: self.start,
                 j: position - 1,
-                matched_word,
                 word,
                 user_input_rank,
                 changes: self.changes.clone(),
