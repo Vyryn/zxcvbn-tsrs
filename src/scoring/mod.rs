@@ -153,8 +153,11 @@ struct Search<'a> {
     row_starts: Vec<usize>,
     tables: Cow<'static, Tables>,
     // best_up_to[l]: the fewest total guesses of the sequences ending at end_index with l or
-    // fewer matches, infinite if there are none
+    // fewer matches, infinite if there are none. Only kept up to best_up_to_top, the longest
+    // finite sequence so far (0 for none, best_up_to[0] is infinite): past it, the value is
+    // the one there. See best_up_to().
     best_up_to: Vec<f64>,
+    best_up_to_top: usize,
     end_index: usize,
     // start_bounds[i]: the lowest log10(l! * product) of the sequences ending at i - 1 that a
     // bruteforce match from i can extend, minus i. Infinite if there are none.
@@ -184,12 +187,19 @@ impl<'a> Search<'a> {
             entries: Vec::with_capacity(4 * length),
             row_starts,
             tables,
-            best_up_to: vec![0.0; length + 2],
+            best_up_to: vec![f64::INFINITY; length + 2],
+            best_up_to_top: 0,
             end_index: 0,
             start_bounds: vec![0.0; length],
             start_lengths: Vec::with_capacity(2 * length),
             start_length_starts,
         }
+    }
+
+    /// best_up_to[length], see there
+    #[inline(always)]
+    fn best_up_to(&self, length: usize) -> f64 {
+        self.best_up_to[length.min(self.best_up_to_top)]
     }
 
     /// The finished row of end index k
@@ -235,7 +245,7 @@ impl<'a> Search<'a> {
         let sequence_guesses = self.tables.factorials[length] * pi;
         // the penalty only adds to the guesses, so a sequence that is no better without it is
         // rejected below anyway. An infinite one is left to the check for infinite ones.
-        if sequence_guesses < f64::INFINITY && self.best_up_to[length] <= sequence_guesses {
+        if sequence_guesses < f64::INFINITY && self.best_up_to(length) <= sequence_guesses {
             return;
         }
         self.update_with_penalty(best, pi, length, sequence_guesses);
@@ -257,15 +267,23 @@ impl<'a> Search<'a> {
             if (1..=max_length).any(|l| competing[l].is_some()) {
                 return;
             }
-        } else if self.best_up_to[length] <= sequence_guesses {
-            return;
-        }
-        // best_up_to doesn't increase with the length, so stop at the first length that
-        // already has as few
-        let mut l = length;
-        while l <= end_index + 1 && self.best_up_to[l] > sequence_guesses {
-            self.best_up_to[l] = sequence_guesses;
-            l += 1;
+        } else {
+            if self.best_up_to(length) <= sequence_guesses {
+                return;
+            }
+            // best_up_to doesn't increase with the length, so stop at the first length that
+            // already has as few
+            let top = self.best_up_to_top;
+            if length > top {
+                let fewest = self.best_up_to[top];
+                self.best_up_to[top + 1..=length].fill(fewest);
+                self.best_up_to_top = length;
+            }
+            let mut l = length;
+            while l <= self.best_up_to_top && self.best_up_to[l] > sequence_guesses {
+                self.best_up_to[l] = sequence_guesses;
+                l += 1;
+            }
         }
         let index = self.row_starts[end_index] + length;
         if self.entries.len() <= index {
@@ -313,7 +331,7 @@ impl<'a> Search<'a> {
 
         // every candidate below has a length of 2 or more, so update rejects it unless it
         // beats the best length 1 and 2 sequences. A start whose bound doesn't is skipped.
-        let skip_from = self.best_up_to[2].log10() - (k + 1) as f64 + BOUND_TOLERANCE;
+        let skip_from = self.best_up_to(2).log10() - (k + 1) as f64 + BOUND_TOLERANCE;
         for i in 1..=k {
             if self.start_bounds[i] >= skip_from {
                 continue;
@@ -330,9 +348,7 @@ impl<'a> Search<'a> {
     // finds the best sequences ending at k, from the matches ending there
     fn step(&mut self, k: usize, matches_at_end: &[usize]) {
         self.end_index = k;
-        for slot in &mut self.best_up_to[0..k + 2] {
-            *slot = f64::INFINITY;
-        }
+        self.best_up_to_top = 0;
         for &index in matches_at_end {
             let m = &self.matches[index];
             let (i, guesses) = (m.i, m.guesses);
